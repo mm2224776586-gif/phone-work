@@ -563,6 +563,40 @@ CLOUD_TOOLS_SCHEMA.extend([
     _function("delegate_to_bot", "委派独立子任务并等待结果，子机器人不可再次委派。",
               {"bot_name_or_id": {"type": "string"}, "task": {"type": "string"},
                "attachment_paths": {"type": "array", "items": {"type": "string"}}}, ["bot_name_or_id", "task"]),
+    _function("search_products",
+              "实时检索国内在售商品的真实人民币价格、实拍商品图和店铺链接，并自动渲染原生商品横滑卡片。适合买键盘、耳机、数码、图书或比价推荐，不要编造价格。",
+              {"query": {"type": "string", "description": "简短商品关键词，如：机械键盘、降噪耳机"},
+               "max_price": {"type": "number", "description": "可选最高预算（元）"},
+               "min_price": {"type": "number", "description": "可选最低价格（元）"},
+               "limit": {"type": "integer", "description": "返回数量（1–8，默认 5）"}},
+              ["query"]),
+    _function("show_spending",
+              "在对话中渲染原生消费与预算拆分卡片（带占比环形图和分类金额明细）。适合旅行预算、月度开支、账单统计。",
+              {"title": {"type": "string", "description": "卡片标题，如：上海周末游预算拆分"},
+               "currency": {"type": "string", "description": "币种，默认 CNY"},
+               "date_from": {"type": "string", "description": "可选开始日期 YYYY-MM-DD"},
+               "date_to": {"type": "string", "description": "可选结束日期 YYYY-MM-DD"},
+               "pending_amount": {"type": "number", "description": "可选待确认金额"},
+               "categories": {"type": "array", "minItems": 1, "maxItems": 12, "items": {
+                   "type": "object", "required": ["category", "amount"],
+                   "properties": {
+                       "category": {"type": "string", "description": "分类：餐饮/交通/住宿/购物/娱乐/旅行/订阅/医疗/其他"},
+                       "amount": {"type": "number", "description": "金额（大于 0）"}}}}},
+              ["categories"]),
+    _function("show_weekly_schedule",
+              "在对话中直接展示原生交互式周日程表/课表卡片（自动按周一到周日分栏、自动检测时间冲突并标红、统计总时长、支持切换星期与一键引用）。适合任何课表、周计划、复习排期或日程调整需求；不要只吐纯文字或 HTML 文件。",
+              {"title": {"type": "string", "description": "日程表标题，如：本周学习与课程表"},
+               "subtitle": {"type": "string", "description": "可选副标题或变更说明"},
+               "blocks": {"type": "array", "minItems": 1, "maxItems": 60, "items": {
+                   "type": "object", "required": ["day", "start", "end", "title"],
+                   "properties": {
+                       "day": {"type": "string", "description": "周一 / 周二 / 周三 / 周四 / 周五 / 周六 / 周日"},
+                       "start": {"type": "string", "description": "开始时间 HH:MM"},
+                       "end": {"type": "string", "description": "结束时间 HH:MM"},
+                       "title": {"type": "string", "description": "事项或课程名称"},
+                       "category": {"type": "string", "description": "可选分类：课程/科研/会议/学习/休息/出行"},
+                       "note": {"type": "string", "description": "可选地点或备注"}}}}},
+              ["title", "blocks"]),
     _function("compare_options",
               "在对话中展示交互式多维对比决策卡（自动识别同单位数值并支持柱状/折线/表格切换与选中引用）。适合在 2–6 个商品、方案、酒店或行程间做横向对比；不要编造价格或评分，展示后直接给出简明推荐即可。",
               {"title": {"type": "string", "description": "对比卡片标题，如：降噪耳机通勤方案对比"},
@@ -586,6 +620,23 @@ CLOUD_TOOLS_SCHEMA.extend([
                "number_pattern": {"type": "string", "description": "mode=numeric 时定位数值的正则，如 票价￥(\\d+)"},
                "limit": {"type": "integer", "description": "返回摘要最大字数（80–2000，默认 400）"}},
               ["url"]),
+    _function("upsert_persistent_page",
+              "创建或增量更新持久化活页面（Pages 2.0），保持固定 URL、递增版本号，并支持页面内待办勾选与批注。适合长期维护的项目看板、复习进度或文献追踪页。",
+              {"title": {"type": "string", "description": "页面标题"},
+               "slug": {"type": "string", "description": "可选稳定标识，同名更新时保留同一 URL"},
+               "summary": {"type": "string", "description": "简短摘要"},
+               "note": {"type": "string", "description": "本次更新说明"},
+               "sections": {"type": "array", "description": "页面区块列表",
+                            "items": {"type": "object",
+                                      "properties": {"id": {"type": "string"},
+                                                     "heading": {"type": "string"},
+                                                     "body": {"type": "string"},
+                                                     "items": {"type": "array", "items": {"type": "string"}}}}}},
+              ["title"]),
+    _function("list_persistent_pages",
+              "列出当前保存的所有持久化活页面（Pages 2.0）及其固定访问 URL 与版本号。",
+              {"limit": {"type": "integer", "description": "返回数量上限（默认 20）"}},
+              []),
 ])
 
 
@@ -616,8 +667,8 @@ def runtime_tools():
     tools = []
     for tool in CLOUD_TOOLS_SCHEMA:
         spec = tool["function"]
-        if spec["name"] == "watch_page":
-            continue  # Keep private deployments offline for this optional watcher.
+        if spec["name"] == "watch_page" and os.getenv("GROKBOT_ALLOW_PRIVATE_WATCH") != "1":
+            continue  # Keep private deployments offline unless explicitly opted in.
         if spec["name"] == "run_python":
             tool = {**tool, "function": {**spec, "description":
                 "隔离 Python 仅处理本地数据，不能联网或调用工具桥。输入用 gb.resolve(path)，输出写入 gb.ARTIFACTS。"
@@ -918,6 +969,64 @@ class CloudToolExecutor:
         if name == "plan_update":
             board = save_plan(self._run_dir(run_id), self.db.vault.clean(args))
             return {"ok":True, "board":board}
+        if name == "search_products":
+            from .shopping_tools import build_shopping_card, fetch_live_products
+            try:
+                q = str(args.get("query") or "").strip()
+                max_p = float(args["max_price"]) if args.get("max_price") is not None else None
+                min_p = float(args["min_price"]) if args.get("min_price") is not None else None
+                lim = max(1, min(8, int(args.get("limit") or 5)))
+                items = await fetch_live_products(q, limit=lim, min_price=min_p, max_price=max_p)
+            except Exception as exc:
+                return {"ok": False, "error": f"商品检索失败：{exc}"}
+            if not items:
+                return {"ok": False, "error": f"未在当前预算范围内检索到「{args.get('query')}」的实价商品，请放宽关键词重试。"}
+            mobile_card, richcard = build_shopping_card(q, items, max_price=max_p)
+            return {
+                "ok": True,
+                "cards": [mobile_card],
+                "richcard": richcard,
+                "items": items,
+                "message": f"已实查 {len(items)} 款「{q}」在售商品并展示商品卡片，请简洁点评推荐。",
+            }
+        if name == "show_spending":
+            from .cards import spending_card
+            try:
+                mobile_card, richcard = spending_card(
+                    title=str(args.get("title") or "消费与预算拆分"),
+                    date_from=str(args.get("date_from") or ""),
+                    date_to=str(args.get("date_to") or ""),
+                    categories=list(args.get("categories") or []),
+                    currency=str(args.get("currency") or "CNY"),
+                    pending_amount=float(args.get("pending_amount") or 0.0),
+                )
+            except (ValueError, TypeError) as exc:
+                return {"ok": False, "error": str(exc)}
+            return {
+                "ok": True,
+                "cards": [mobile_card],
+                "richcard": richcard,
+                "message": f"消费预算卡已展示（合计 {mobile_card['data']['currency']} {mobile_card['data']['total_amount']:.2f}）。",
+            }
+        if name == "show_weekly_schedule":
+            from .cards import schedule_card
+            try:
+                card_obj, payload = schedule_card(
+                    str(args.get("title") or ""),
+                    list(args.get("blocks") or []),
+                    str(args.get("subtitle") or ""),
+                )
+            except (ValueError, TypeError) as exc:
+                return {"ok": False, "error": str(exc)}
+            conflicts = payload.get("conflicts") or []
+            conflict_note = f"检测到 {len(conflicts)} 处时间冲突：{'；'.join(conflicts[:4])}。" if conflicts else "未检测到时间冲突。"
+            return {
+                "ok": True,
+                "cards": [card_obj],
+                "schedule": payload,
+                "conflicts": conflicts,
+                "message": f"周日程卡已生成（{len(payload['blocks'])} 项，总计 {payload['total_hours']} 小时）。{conflict_note} 请简洁总结重点，无需重复列出整张表格。",
+            }
         if name == "compare_options":
             from .cards import comparison_cards
             try:
@@ -934,8 +1043,26 @@ class CloudToolExecutor:
                 "comparison": desktop_cmp,
                 "message": "交互对比卡已生成。请直接给出简明推荐与取舍理由，无需重复复述整张表格。",
             }
-        if name == "watch_page" and os.getenv("GROKBOT_PRIVATE") == "1":
-            return {"ok":False,"error":"Web watcher disabled on private workstations"}
+        if name == "watch_page" and os.getenv("GROKBOT_PRIVATE") == "1" and os.getenv("GROKBOT_ALLOW_PRIVATE_WATCH") != "1":
+            return {"ok":False,"error":"Web watcher disabled on private workstations (set GROKBOT_ALLOW_PRIVATE_WATCH=1 to enable public-URL watching)"}
+        if name == "upsert_persistent_page":
+            from .pages_store import PagesStore
+            store = PagesStore(self.settings.data_dir / "pages.db")
+            page = store.upsert_page(
+                title=str(args.get("title") or "未命名页面"),
+                slug=str(args.get("slug") or ""),
+                summary=str(args.get("summary") or ""),
+                sections=args.get("sections") if isinstance(args.get("sections"), list) else [],
+                bot_id=bot_id,
+                thread_id=thread_id,
+                note=str(args.get("note") or "更新内容"),
+            )
+            return {"ok": True, "page": page, "message": f"活页面已更新至 v{page['version']}：{page['view_url']}"}
+        if name == "list_persistent_pages":
+            from .pages_store import PagesStore
+            store = PagesStore(self.settings.data_dir / "pages.db")
+            pages = store.list_pages(limit=int(args.get("limit") or 20))
+            return {"ok": True, "pages": pages}
         if name == "watch_page":
             from .watch_tools import check_watch
             try:

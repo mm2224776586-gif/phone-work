@@ -192,6 +192,9 @@ function mapCloudMessage(raw: Record<string, unknown>): ChatMessage {
     content: waitingForTakeover ? '' : String(raw.content || ''),
     timestamp: formatTimeShort(typeof raw.created_at === 'number' ? raw.created_at : undefined),
     computerSteps,
+    suggestedActions: Array.isArray(meta.suggestedActions)
+      ? meta.suggestedActions.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 3)
+      : undefined,
     attachments,
     cards: Array.isArray(meta.cards) ? meta.cards : [],
     approvalCard,

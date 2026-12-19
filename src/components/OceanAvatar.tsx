@@ -51,12 +51,21 @@ async function assets(origin:string) {
     }
     let bytes = await (await cache?.match(key))?.arrayBuffer()
     if (!bytes || !await valid(bytes)) {
-      if (!origin || !origin.startsWith('https://')) throw Error('no motion source')
-      const response = await fetch(origin+'/api/motion/'+name+'.js',{
-        credentials:'omit',redirect:'error',integrity:'sha384-'+hash,signal:AbortSignal.timeout(12000),
-      })
-      if (!response.ok) throw Error('motion unavailable')
-      bytes = await response.arrayBuffer()
+      const localRes = await fetch('/motion/' + name + '.js', {
+        credentials: 'omit',
+        integrity: 'sha384-' + hash,
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => null)
+      if (localRes?.ok) {
+        bytes = await localRes.arrayBuffer()
+      } else {
+        if (!origin || !origin.startsWith('https://')) throw Error('no motion source')
+        const response = await fetch(origin+'/api/motion/'+name+'.js',{
+          credentials:'omit',redirect:'error',integrity:'sha384-'+hash,signal:AbortSignal.timeout(12000),
+        })
+        if (!response.ok) throw Error('motion unavailable')
+        bytes = await response.arrayBuffer()
+      }
       if (!await valid(bytes)) throw Error('motion integrity')
       await cache?.put(key,new Response(bytes)).catch(()=>{})
     }

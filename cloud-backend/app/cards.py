@@ -21,71 +21,361 @@ def _ics_unescape(text: str) -> str:
     return text.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
 
 
-def calendar_card(raw: bytes, tz_name: str | None = None) -> dict | None:
-    """Parse a single non-recurring UTC VEVENT from an .ics file into a bounded card payload."""
-    if not 0 < len(raw) <= 65536:
-        return None
+_DAY_MAP = {"MO": "周一", "TU": "周二", "WE": "周三", "TH": "周四", "FR": "周五", "SA": "周六", "SU": "周日"}
+_DAYS_ORDER = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
+
+def _format_rrule(rrule: str) -> str:
+    if not rrule:
+        return ""
+    parts = dict(item.split("=", 1) for item in rrule.upper().split(";") if "=" in item)
+    freq = parts.get("FREQ", "")
+    byday = [_DAY_MAP[d[-2:]] for d in parts.get("BYDAY", "").split(",") if d[-2:] in _DAY_MAP]
+    if freq == "WEEKLY":
+        return "每" + "、".join(d.replace("周", "") for d in byday) if byday else "每周重复"
+    if freq == "DAILY":
+        return "每天重复"
+    if freq == "MONTHLY":
+        return "每月重复"
+    if freq == "YEARLY":
+        return "每年重复"
+    return "重复日程" if freq else ""
+
+
+def _parse_ics_dt(raw: str, params: str, default_zone: ZoneInfo) -> tuple[dt.datetime | None, bool]:
+    val = (raw or "").strip()
+    if re.fullmatch(r"\d{8}", val) or "VALUE=DATE" in (params or "").upper():
+        m = re.match(r"(\d{8})", val)
+        if not m:
+            return None, False
+        try:
+            d = dt.datetime.strptime(m.group(1), "%Y%m%d").replace(tzinfo=default_zone)
+            return d, True
+        except ValueError:
+            return None, False
+    if re.fullmatch(r"\d{8}T\d{6}Z", val):
+        try:
+            return dt.datetime.strptime(val, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.timezone.utc), False
+        except ValueError:
+            return None, False
+    if re.fullmatch(r"\d{8}T\d{6}", val):
+        tz_match = re.search(r"TZID=([^;:]+)", params or "", re.I)
+        zone = default_zone
+        if tz_match:
+            try:
+                zone = ZoneInfo(tz_match.group(1).strip().strip('"'))
+            except Exception:
+                zone = default_zone
+        try:
+            return dt.datetime.strptime(val, "%Y%m%dT%H%M%S").replace(tzinfo=zone), False
+        except ValueError:
+            return None, False
+    return None, False
+
+
+def _parse_ics_vevents(raw: bytes, tz_name: str | None = None) -> tuple[list[dict], ZoneInfo]:
+    if not 0 < len(raw) <= 262144:
+        return [], ZoneInfo(tz_name or os.getenv("GROKBOT_TIMEZONE", "Asia/Shanghai"))
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return None
+        return [], ZoneInfo(tz_name or os.getenv("GROKBOT_TIMEZONE", "Asia/Shanghai"))
+    zone = ZoneInfo(tz_name or os.getenv("GROKBOT_TIMEZONE", "Asia/Shanghai"))
     unfolded = re.sub(r"\r?\n[ \t]", "", text)
     lines = [line.strip() for line in unfolded.splitlines() if line.strip()]
-    if lines.count("BEGIN:VEVENT") != 1 or lines.count("END:VEVENT") != 1:
-        return None
-    in_event = False
-    props: dict[str, str] = {}
+    events: list[dict] = []
+    current: dict[str, tuple[str, str]] | None = None
     for line in lines:
-        if line == "BEGIN:VEVENT":
-            in_event = True
+        up = line.upper()
+        if up == "BEGIN:VEVENT":
+            current = {}
             continue
-        if line == "END:VEVENT":
-            in_event = False
+        if up == "END:VEVENT":
+            if current is not None:
+                events.append(current)
+            current = None
             continue
-        if not in_event:
-            if line.upper().startswith("METHOD:"):
-                return None
+        if current is None:
+            if up.startswith("METHOD:"):
+                return [], zone
             continue
         if ":" not in line:
             continue
         key_part, val = line.split(":", 1)
-        key = key_part.split(";", 1)[0].upper()
-        if key in ("RRULE", "RDATE"):
-            return None
-        props[key] = val.strip()
-    start_raw, end_raw, summary = props.get("DTSTART", ""), props.get("DTEND", ""), _ics_unescape(props.get("SUMMARY", "")).strip()
-    if not (summary and re.fullmatch(r"\d{8}T\d{6}Z", start_raw) and re.fullmatch(r"\d{8}T\d{6}Z", end_raw)):
+        if ";" in key_part:
+            key, params = key_part.split(";", 1)
+        else:
+            key, params = key_part, ""
+        current[key.upper()] = (val.strip(), params.strip())
+    return events, zone
+
+
+def calendar_card(raw: bytes, tz_name: str | None = None) -> dict | None:
+    """Parse a single VEVENT (UTC, TZID local, all-day, multi-day, or recurring RRULE) from .ics."""
+    events, zone = _parse_ics_vevents(raw, tz_name)
+    if len(events) != 1:
         return None
+    props = events[0]
+    summary = _ics_unescape(props.get("SUMMARY", ("", ""))[0]).strip()
+    start_dt, all_day = _parse_ics_dt(*props.get("DTSTART", ("", "")), zone)
+    end_dt, _ = _parse_ics_dt(*props.get("DTEND", ("", "")), zone)
+    if not summary or start_dt is None or end_dt is None:
+        return None
+    total_mins = int((end_dt - start_dt).total_seconds() // 60)
+    if total_mins <= 0:
+        total_mins = 1440 if all_day else 60
+    start_local = start_dt.astimezone(zone)
+    end_local = end_dt.astimezone(zone)
+    start_min = 0 if all_day else start_local.hour * 60 + start_local.minute
+    multi_day = total_mins > 1440 or (not all_day and start_min + total_mins > 1440)
+    clamped_dur = min(max(1, total_mins), 1440 - start_min) if not all_day else min(total_mins, 1440)
+    rrule_raw = props.get("RRULE", ("", ""))[0]
     try:
-        start_utc = dt.datetime.strptime(start_raw, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.timezone.utc)
-        end_utc = dt.datetime.strptime(end_raw, "%Y%m%dT%H%M%SZ").replace(tzinfo=dt.timezone.utc)
-        zone = ZoneInfo(tz_name or os.getenv("GROKBOT_TIMEZONE", "Asia/Shanghai"))
-    except Exception:
-        return None
-    mins = int((end_utc - start_utc).total_seconds() // 60)
-    if (end_utc - start_utc).total_seconds() % 60 != 0 or mins < 1 or mins > 1440:
-        return None
-    start_local = start_utc.astimezone(zone)
-    start_min = start_local.hour * 60 + start_local.minute
-    if start_local.second != 0 or start_min + mins > 1440:
-        return None
-    try:
-        seq = max(0, int(props.get("SEQUENCE", "0")))
+        seq = max(0, int(props.get("SEQUENCE", ("0", ""))[0]))
     except ValueError:
         seq = 0
     return {
         "summary": summary[:120],
-        "location": _ics_unescape(props.get("LOCATION", "")).strip()[:120],
-        "description": _ics_unescape(props.get("DESCRIPTION", "")).strip()[:400],
-        "uid": props.get("UID", "")[:160],
+        "location": _ics_unescape(props.get("LOCATION", ("", ""))[0]).strip()[:120],
+        "description": _ics_unescape(props.get("DESCRIPTION", ("", ""))[0]).strip()[:400],
+        "uid": props.get("UID", ("", ""))[0][:160],
         "sequence": seq,
         "day": start_local.strftime("%Y-%m-%d"),
+        "end_day": end_local.strftime("%Y-%m-%d"),
         "start_min": start_min,
-        "duration_min": mins,
+        "duration_min": max(1, clamped_dur),
+        "total_duration_min": total_mins,
+        "all_day": all_day,
+        "multi_day": multi_day,
+        "recurrence": _format_rrule(rrule_raw),
+        "rrule": rrule_raw[:240],
         "timezone": str(zone),
-        "start_utc": start_raw,
-        "end_utc": end_raw,
+        "start_utc": start_dt.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+        "end_utc": end_dt.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
     }
+
+
+def _hhmm_to_min(value: str) -> int:
+    m = re.match(r"^\s*(\d{1,2}):(\d{2})\s*$", str(value or ""))
+    if not m:
+        raise ValueError(f"时间格式需为 HH:MM：{value}")
+    h, mm = int(m.group(1)), int(m.group(2))
+    if not (0 <= h <= 23 and 0 <= mm <= 59):
+        raise ValueError(f"时间超出范围：{value}")
+    return h * 60 + mm
+
+
+def _norm_day_label(raw_day: str) -> str:
+    s = str(raw_day or "").strip()
+    aliases = {
+        "一": "周一", "二": "周二", "三": "周三", "四": "周四", "五": "周五", "六": "周六", "日": "周日", "天": "周日",
+        "星期一": "周一", "星期二": "周二", "星期三": "周三", "星期四": "周四", "星期五": "周五", "星期六": "周六", "星期日": "周日", "星期天": "周日",
+        "mon": "周一", "tue": "周二", "wed": "周三", "thu": "周四", "fri": "周五", "sat": "周六", "sun": "周日",
+    }
+    if s in _DAYS_ORDER:
+        return s
+    return aliases.get(s.lower(), s if s in _DAYS_ORDER else "")
+
+
+def schedule_card(title: str, blocks: list[dict], subtitle: str = "") -> tuple[dict, dict]:
+    """Validate and build a native inline weekly schedule/timetable card with automatic conflict detection."""
+    clean_title = (title or "").strip()[:80]
+    if not clean_title:
+        raise ValueError("title 不能为空")
+    if not isinstance(blocks, list) or not (1 <= len(blocks) <= 60):
+        raise ValueError("blocks 需包含 1–60 条日程块")
+    clean_blocks: list[dict] = []
+    for item in blocks:
+        if not isinstance(item, dict):
+            raise ValueError("每个日程块需为对象 {day, start, end, title, category?, note?}")
+        day = _norm_day_label(item.get("day", ""))
+        if not day:
+            raise ValueError(f"无效星期：{item.get('day')}")
+        s_min = _hhmm_to_min(str(item.get("start") or ""))
+        e_min = _hhmm_to_min(str(item.get("end") or ""))
+        if e_min <= s_min:
+            raise ValueError(f"「{item.get('title')}」结束时间需晚于开始时间")
+        b_title = str(item.get("title") or "").strip()[:80]
+        if not b_title:
+            raise ValueError("日程块 title 不能为空")
+        clean_blocks.append({
+            "day": day,
+            "start": f"{s_min // 60:02d}:{s_min % 60:02d}",
+            "end": f"{e_min // 60:02d}:{e_min % 60:02d}",
+            "start_min": s_min,
+            "end_min": e_min,
+            "title": b_title,
+            "category": str(item.get("category") or "日程").strip()[:20] or "日程",
+            "note": str(item.get("note") or "").strip()[:120],
+            "conflict": False,
+        })
+
+    # Detect overlapping blocks per day
+    conflicts: list[str] = []
+    total_mins = 0
+    for day in _DAYS_ORDER:
+        day_blocks = sorted([b for b in clean_blocks if b["day"] == day], key=lambda b: (b["start_min"], b["end_min"]))
+        for i, a in enumerate(day_blocks):
+            total_mins += a["end_min"] - a["start_min"]
+            for b in day_blocks[i + 1:]:
+                if b["start_min"] < a["end_min"]:
+                    a["conflict"] = True
+                    b["conflict"] = True
+                    conflicts.append(f"{day}「{a['title']}」与「{b['title']}」重叠")
+
+    ref_id = "sch_" + secrets.token_hex(6)
+    payload = {
+        "title": clean_title,
+        "subtitle": (subtitle or "").strip()[:160],
+        "days": list(_DAYS_ORDER),
+        "blocks": clean_blocks,
+        "conflicts": conflicts[:8],
+        "total_hours": round(total_mins / 60.0, 1),
+    }
+    card_obj = {"schema_version": 1, "kind": "schedule", "source_refs": [ref_id], "data": payload}
+    return card_obj, payload
+
+
+def weekly_schedule_from_ics(raw: bytes, title: str = "本周日程表", tz_name: str | None = None) -> dict | None:
+    """Convert a multi-VEVENT .ics timetable file into a native weekly schedule card."""
+    events, zone = _parse_ics_vevents(raw, tz_name)
+    if len(events) < 2:
+        return None
+    blocks: list[dict] = []
+    for props in events[:60]:
+        summary = _ics_unescape(props.get("SUMMARY", ("", ""))[0]).strip()
+        start_dt, all_day = _parse_ics_dt(*props.get("DTSTART", ("", "")), zone)
+        end_dt, _ = _parse_ics_dt(*props.get("DTEND", ("", "")), zone)
+        if not summary or start_dt is None or end_dt is None or all_day:
+            continue
+        sl, el = start_dt.astimezone(zone), end_dt.astimezone(zone)
+        if el <= sl or el.date() != sl.date():
+            continue
+        loc = _ics_unescape(props.get("LOCATION", ("", ""))[0]).strip()
+        blocks.append({
+            "day": _DAYS_ORDER[sl.weekday()],
+            "start": sl.strftime("%H:%M"),
+            "end": el.strftime("%H:%M"),
+            "title": summary,
+            "category": "课程" if props.get("RRULE") else "日程",
+            "note": loc,
+        })
+    if not blocks:
+        return None
+    try:
+        card_obj, _ = schedule_card(title, blocks)
+        return card_obj
+    except ValueError:
+        return None
+
+
+_FINANCE_CAT_MAP = {
+    "房租": "RENT_AND_UTILITIES", "住宿": "RENT_AND_UTILITIES", "水电": "RENT_AND_UTILITIES", "rent": "RENT_AND_UTILITIES",
+    "餐饮": "FOOD_AND_DRINK", "美食": "FOOD_AND_DRINK", "吃饭": "FOOD_AND_DRINK", "咖啡": "FOOD_AND_DRINK", "food": "FOOD_AND_DRINK",
+    "购物": "GENERAL_MERCHANDISE", "数码": "GENERAL_MERCHANDISE", "日用": "GENERAL_MERCHANDISE", "shopping": "GENERAL_MERCHANDISE",
+    "娱乐": "ENTERTAINMENT", "电影": "ENTERTAINMENT", "演出": "ENTERTAINMENT", "entertainment": "ENTERTAINMENT",
+    "交通": "TRANSPORTATION", "打车": "TRANSPORTATION", "地铁": "TRANSPORTATION", "通勤": "TRANSPORTATION", "transport": "TRANSPORTATION",
+    "旅行": "TRAVEL", "机票": "TRAVEL", "酒店": "TRAVEL", "景点": "TRAVEL", "门票": "TRAVEL", "travel": "TRAVEL",
+    "医疗": "MEDICAL", "健康": "MEDICAL", "medical": "MEDICAL",
+    "订阅": "GENERAL_SERVICES", "服务": "GENERAL_SERVICES", "services": "GENERAL_SERVICES",
+}
+_FINANCE_CAT_LABEL = {
+    "RENT_AND_UTILITIES": "住宿与水电",
+    "FOOD_AND_DRINK": "餐饮美食",
+    "GENERAL_MERCHANDISE": "购物数码",
+    "ENTERTAINMENT": "休闲娱乐",
+    "TRANSPORTATION": "交通出行",
+    "TRAVEL": "旅行酒店",
+    "MEDICAL": "医疗健康",
+    "GENERAL_SERVICES": "订阅服务",
+    "OTHER": "其他",
+}
+
+
+def spending_card(
+    *,
+    title: str = "消费与预算拆分",
+    date_from: str = "",
+    date_to: str = "",
+    categories: list[dict],
+    currency: str = "CNY",
+    pending_amount: float = 0.0,
+) -> tuple[dict, dict]:
+    """Build mobile SpendingCard envelope + Grok Bot native `finance_spending` richcard payload."""
+    merged: dict[str, int] = {}
+    for item in (categories or [])[:12]:
+        if not isinstance(item, dict):
+            continue
+        raw_cat = str(item.get("category") or item.get("name") or "其他").strip()
+        code = "OTHER"
+        if raw_cat.upper() in _FINANCE_CAT_LABEL:
+            code = raw_cat.upper()
+        else:
+            low = raw_cat.lower()
+            for kw, mapped in _FINANCE_CAT_MAP.items():
+                if kw in low:
+                    code = mapped
+                    break
+        cents = int(item["cents"]) if item.get("cents") is not None else max(0, int(round(float(item.get("amount") or 0) * 100)))
+        if cents > 0:
+            merged[code] = merged.get(code, 0) + cents
+    if not merged:
+        raise ValueError("categories 至少需要一项大于 0 的金额")
+    ordered = sorted(merged.items(), key=lambda kv: -kv[1])
+    total_cents = sum(v for _, v in ordered)
+    today = dt.date.today()
+    d_from = (date_from or today.replace(day=1).isoformat()).strip()[:10]
+    d_to = (date_to or today.isoformat()).strip()[:10]
+    cur = (currency or "CNY").strip().upper()[:6]
+    ref_id = "fin_" + secrets.token_hex(6)
+    mobile_card = {
+        "schema_version": 1,
+        "kind": "spending",
+        "source_refs": [ref_id],
+        "data": {
+            "title": (title or "消费与预算拆分").strip()[:80],
+            "currency": cur,
+            "from": d_from,
+            "to": d_to,
+            "total_amount": round(total_cents / 100.0, 2),
+            "pending_amount": round(max(0.0, float(pending_amount or 0.0)), 2),
+            "items": [
+                {
+                    "category": code,
+                    "label": _FINANCE_CAT_LABEL.get(code, code),
+                    "amount": round(cents / 100.0, 2),
+                    "share": round(cents / total_cents, 4),
+                }
+                for code, cents in ordered
+            ],
+        },
+    }
+    summary = f"{title.strip() or '消费与预算拆分'}（合计 {cur} {total_cents / 100.0:.2f}）"
+    grok_richcard = {
+        "content": summary + "\n- ",
+        "cards": {
+            "start": len(summary) + 1,
+            "items": [{
+                "card": {
+                    "kind": "finance_spending",
+                    "finance": {
+                        "view": "spending",
+                        "currency": cur,
+                        "period": {
+                            "from": d_from,
+                            "to": d_to,
+                            "spentCents": total_cents,
+                            "categories": [{"category": code, "cents": cents} for code, cents in ordered],
+                            "partial": False,
+                        },
+                        "pendingCents": max(0, int(round(float(pending_amount or 0) * 100))),
+                        "filter": {},
+                    },
+                }
+            }],
+        },
+    }
+    return mobile_card, grok_richcard
 
 
 def comparison_cards(title: str, criteria: list[str], options: list[dict]) -> tuple[list[dict], dict]:
@@ -220,6 +510,10 @@ def cards_for(db, root, attachments):
                         cal = calendar_card(raw)
                         if cal:
                             card("calendar", cal)
+                        else:
+                            sched = weekly_schedule_from_ics(raw, title=art["name"].removesuffix(".ics"))
+                            if sched:
+                                cards.append({**sched, "source_refs": [art["id"]]})
             except (OSError, ValueError, RuntimeError):
                 pass
             continue
