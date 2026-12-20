@@ -44,6 +44,9 @@ import com.mobileuse.v0.Mic
 import com.mobileuse.v0.SettingsActivity
 import com.mobileuse.v0.V0Service
 import com.phonework.grokbot.phone.PhoneWorkPrefs
+import com.phonework.grokbot.phone.PhoneTeaching
+import com.phonework.grokbot.phone.TeachingRules
+import com.phonework.grokbot.phone.TeachingStore
 import com.phonework.l2.ConfirmPolicy
 import com.phonework.router.ExecutionRoute
 import com.phonework.router.RouterInput
@@ -77,6 +80,160 @@ class MobileUseBridgePlugin : Plugin() {
     private val worker = Executors.newSingleThreadExecutor()
     private val phoneWorker = Executors.newSingleThreadExecutor()
     private val phoneBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @PluginMethod
+    fun teaching(call: PluginCall) {
+        val op = call.getString("op").orEmpty()
+        val id = call.getString("id").orEmpty()
+        if (op == "apps") {
+            worker.execute {
+                runCatching {
+                    val pm = context.packageManager
+                    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val apps = pm.queryIntentActivities(launcher, 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                        .filter { it.first != context.packageName }.distinctBy { it.first }.sortedBy { it.second }
+                    val rows = JSArray()
+                    apps.forEach { rows.put(JSObject().put("pkg", it.first).put("name", it.second)) }
+                    call.resolve(JSObject().put("apps", rows))
+                }.onFailure { call.reject("无法读取可打开的应用") }
+            }
+            return
+        }
+        voiceHandler.post {
+            try {
+                val service = V0Service.instance
+                fun controller() = service?.teaching ?: error("请先开启 Android 无障碍服务")
+                fun currentDraft() = PhoneTeaching.draft?.takeIf { it.id == id } ?: error("示范已变化，请重新查看")
+                fun state() = JSObject().apply {
+                    put("active", service?.teaching?.active == true)
+                    put("notice", PhoneTeaching.notice)
+                    put("draft", PhoneTeaching.draft?.json() ?: JSONObject.NULL)
+                    put("skills", JSArray().also { rows -> TeachingStore.list(context).forEach { rows.put(it.json()) } })
+                }
+                if (op in setOf("record", "run")) check(!phoneBusy.get()) { "手机正在执行其他任务" }
+                when (op) {
+                    "state" -> Unit
+                    "record" -> controller().record(call.getString("pkg").orEmpty())
+                    "stop" -> controller().stop("已停止")
+                    "discard" -> {
+                        currentDraft()
+                        PhoneTeaching.draft = null
+                        PhoneTeaching.notice = ""
+                    }
+                    "recognize" -> {
+                        val frames = call.getArray("frames") ?: error("缺少画面")
+                        worker.execute {
+                            runCatching { TeachingStore.recognize(frames) }
+                                .onSuccess { call.resolve(JSObject().put("text", it)) }
+                                .onFailure { call.reject("本机未识别到可用文字，请选择清晰录屏或使用视觉模型") }
+                        }
+                        return@post
+                    }
+                    "video" -> {
+                        check(PhoneTeaching.draft == null && service?.teaching?.active != true) { "请先结束上次示范" }
+                        val frames = call.getArray("frames") ?: error("缺少视频画面")
+                        val pkg = call.getString("pkg").orEmpty()
+                        val model = call.getString("model").orEmpty().trim()
+                        worker.execute {
+                            val result = runCatching { TeachingStore.video(context, pkg, frames, model, call.getString("transcript").orEmpty()) }
+                            voiceHandler.post {
+                                val learned = result.getOrNull()
+                                val failure = result.exceptionOrNull()
+                                if (PhoneTeaching.draft != null || V0Service.instance?.teaching?.active == true)
+                                    call.reject("另有示范，未覆盖")
+                                else if (learned == null) call.reject(
+                                    if (failure is IllegalStateException || failure is IllegalArgumentException) failure.message
+                                    else when (failure) {
+                                        is java.net.SocketTimeoutException -> "模型响应超时，请重试或手动填写步骤"
+                                        is java.io.IOException -> "连接手机 L2 服务失败，请检查网络"
+                                        is org.json.JSONException -> "模型返回的步骤格式不完整，请重试或手动填写"
+                                        else -> "未能生成步骤，已保留输入，可手动填写"
+                                    })
+                                else {
+                                    PhoneTeaching.draft = learned
+                                    PhoneTeaching.notice = "仅保留可核对的导航步骤，遇到敏感或无法匹配的操作会提前停止。请核对终点。"
+                                    call.resolve(JSObject().put("draft", learned.json()))
+                                }
+                            }
+                        }
+                        return@post
+                    }
+                    "manualVideo" -> {
+                        check(PhoneTeaching.draft == null && service?.teaching?.active != true) { "请先结束上次示范" }
+                        val pkg = call.getString("pkg").orEmpty()
+                        val pm = context.packageManager
+                        require(pkg != context.packageName && pm.getLaunchIntentForPackage(pkg) != null) { "请选择目标应用" }
+                        val labels = call.getArray("labels") ?: error("缺少步骤")
+                        require(labels.length() in 1..24) { "请填写 1 到 24 个按钮" }
+                        val taps = List(labels.length()) { i ->
+                            val label = labels.getString(i).trim()
+                            require(TeachingRules.safeLabel(label) && (!TeachingRules.terminal(label) || i == labels.length() - 1)) {
+                                "第 ${i+1} 步为敏感或不支持的操作，请在此之前结束"
+                            }
+                            com.phonework.grokbot.phone.Tap(label, "", review = true)
+                        }
+                        PhoneTeaching.draft = com.phonework.grokbot.phone.Lesson(java.util.UUID.randomUUID().toString(), pkg,
+                            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(), taps).withCampus()
+                        PhoneTeaching.notice = "已按填写顺序生成本机草稿"
+                    }
+                    "revise" -> {
+                        val source = currentDraft()
+                        val labels = call.getArray("labels") ?: error("缺少步骤")
+                        require(labels.length() in 1..24) { "请保留 1 到 24 步" }
+                        val taps = List(labels.length()) { i ->
+                            val label = labels.getString(i).trim()
+                            require(TeachingRules.safeLabel(label)) { "第 ${i+1} 步含敏感文字或无效按钮名" }
+                            require(!TeachingRules.terminal(label) || i == labels.length() - 1) { "请在出示凭证前结束" }
+                            source.taps.getOrNull(i)?.takeIf { it.label == label }
+                                ?: com.phonework.grokbot.phone.Tap(label, "", review = true)
+                        }
+                        PhoneTeaching.draft = source.copy(taps = taps, goals = emptyList())
+                    }
+                    "learn" -> {
+                        val source = currentDraft()
+                        worker.execute {
+                            val result = runCatching { TeachingStore.learn(context, source) }
+                            voiceHandler.post {
+                                val learned = result.getOrNull()
+                                val error = result.exceptionOrNull()
+                                if (PhoneTeaching.draft !== source) call.reject("示范已变化，未覆盖")
+                                else if (learned == null) call.reject(
+                                    if (error is IllegalStateException || error is IllegalArgumentException) error.message
+                                    else "模型暂不可用或格式不正确，可重试或手动命名保存")
+                                else {
+                                    PhoneTeaching.draft = learned
+                                    call.resolve(JSObject().put("draft", learned.json()))
+                                }
+                            }
+                        }
+                        return@post
+                    }
+                    "save" -> {
+                        val lesson = currentDraft()
+                        val name = call.getString("name").orEmpty().trim()
+                        val alias = call.getString("alias").orEmpty().trim()
+                        require(name.length in 1..24 && TeachingRules.key(name).isNotBlank() && alias.length <= 24) { "请填写有效的技能名" }
+                        val keys = TeachingRules.aliases(name, alias)
+                        val items = TeachingStore.list(context)
+                        require(items.none { item -> TeachingRules.aliases(item.name, item.alias).any { it in keys } }) { "技能名称或口令已被使用" }
+                        TeachingStore.write(context, listOf(lesson.copy(name = name, alias = alias)) + items)
+                        PhoneTeaching.draft = null
+                        PhoneTeaching.notice = "已保存在本机，可在聊天中输入「执行技能，${name}」"
+                    }
+                    "delete" -> {
+                        check(service?.teaching?.active != true) { "请先停止当前操作" }
+                        TeachingStore.write(context, TeachingStore.list(context).filterNot { it.id == id })
+                        PhoneTeaching.notice = "技能已删除"
+                    }
+                    "run" -> controller().offer(TeachingStore.list(context).firstOrNull { it.id == id } ?: error("技能不存在"))
+                    else -> error("不支持的操作")
+                }
+                call.resolve(state())
+            } catch (e: Exception) {
+                call.reject(if (e is IllegalStateException || e is IllegalArgumentException) e.message else "手机技能操作失败，请检查权限和目标应用")
+            }
+        }
+    }
     private val receipts = object : LinkedHashMap<String, JSObject>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSObject>?) = size > 100
     }
@@ -405,7 +562,7 @@ class MobileUseBridgePlugin : Plugin() {
         val decision = TaskRouter.route(RouterInput(text = text, currentBotId = botId))
         val svc = V0Service.instance
 
-        if (forcePhone || decision.route != ExecutionRoute.CLOUD_VM) {
+        if (forcePhone || decision.route != ExecutionRoute.CLOUD_VM || TeachingRules.command(text) != null) {
             val id = call.getString("command_id")?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString()
             fun progress(state: String, detail: String = "") {
                 notifyListeners("phoneProgress", JSObject().apply {
@@ -459,6 +616,13 @@ class MobileUseBridgePlugin : Plugin() {
                     put("reason", "请先开启 Grok Bot 无障碍服务")
                     put("targetBotId", decision.targetBotId)
                 })
+                return
+            }
+            if (svc.teaching.active || TeachingRules.command(text) != null) {
+                voiceHandler.post {
+                    val reply = runCatching { svc.teaching.request(text) }.getOrDefault("无法执行，请先结束当前任务")
+                    finish("unknown", reply)
+                }
                 return
             }
             if (!phoneBusy.compareAndSet(false, true)) {
@@ -569,6 +733,7 @@ class MobileUseBridgePlugin : Plugin() {
 
     @PluginMethod
     fun stopCurrentTask(call: PluginCall) {
+        voiceHandler.post { V0Service.instance?.teaching?.stop("已停止") }
         V0Service.instance?.l0?.stopActive()
         call.resolve(JSObject().put("ok", true))
     }

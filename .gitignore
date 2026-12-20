@@ -81,3 +81,7 @@ cloud-backend/mcp-servers/
 /UPGRADE_PLAN_V3.md
 /cloud-backend/V6_UNFAMILIAR_TASKS_RESEARCH_AND_PLAN.md
 /cloud-backend/V5_BENCHMARK_*
+
+# Optional local Ocean assets (distributed separately)
+/desktop/motion/
+/public/motion/

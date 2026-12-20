@@ -27,7 +27,12 @@ async function run(){
       const u=new URL(r.request().url())
       if(r.request().method()==='POST')uploads++
       if(u.pathname==='/')return r.fulfill({contentType:'text/html',body:'<div id="root"></div>'})
+      if(u.pathname.startsWith('/motion/') && process.env.PW_OFFLINE_MOTION){
+        return r.fulfill({contentType:'application/javascript',
+          body:fs.readFileSync(path.join(process.argv[2],path.basename(u.pathname)))})
+      }
       if(u.origin==='http://127.0.0.1:18955')return r.continue()
+      if(u.pathname.startsWith('/api/motion/') && process.env.PW_OFFLINE_MOTION)return r.abort()
       if(u.pathname.startsWith('/api/motion/'))return r.fulfill({contentType:'application/javascript',
         headers:{'Access-Control-Allow-Origin':'*'},body:fs.readFileSync(path.join(process.argv[2],path.basename(u.pathname)),'utf8')
           .replace('canvas.clientWidth * devicePixelRatio','canvas.clientWidth * Math.min(2,devicePixelRatio)')})

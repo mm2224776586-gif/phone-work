@@ -32,6 +32,12 @@ def message(row):
             "files": [artifact(f) for f in meta.get("attachments", []) if isinstance(f, dict) and f.get("id")]}
 
 
+def _email_list(raw) -> list[str]:
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw if str(x).strip()]
+    return [x.strip() for x in str(raw or "").replace(";", ",").split(",") if x.strip()]
+
+
 def project_messages(row):
     meta = row.get("meta") or {}
     items = []
@@ -47,6 +53,60 @@ def project_messages(row):
                 "role": "assistant",
                 "files": [],
             })
+    for idx, sch in enumerate(meta.get("schedules") or []):
+        if isinstance(sch, dict) and sch.get("blocks"):
+            items.append({
+                "id": f"{row['id']}:sch:{idx}",
+                "kind": "openmuse.schedule_card",
+                "data": sch,
+                "status": "completed",
+                "text": str(sch.get("title") or "本周日程表"),
+                "created_at": row["created_at"],
+                "role": "assistant",
+                "files": [],
+            })
+    for idx, rc in enumerate(meta.get("richcards") or []):
+        if isinstance(rc, dict) and rc.get("content") and rc.get("cards"):
+            items.append({
+                "id": f"{row['id']}:rc:{idx}",
+                "kind": "openmuse.richcard",
+                "data": rc,
+                "status": "completed",
+                "text": str(rc.get("content") or ""),
+                "created_at": row["created_at"],
+                "role": "assistant",
+                "files": [],
+            })
+    # Project email approvals/drafts into Grok Bot native `openmuse.email_draft` cards
+    appr = meta.get("approvalCard")
+    if isinstance(appr, dict) and isinstance(appr.get("args"), dict) and appr["args"].get("tool") == "email_send":
+        args = appr["args"]
+        status_map = {"pending": "editable", "approved": "sent", "rejected": "discarded", "expired": "discarded"}
+        status = status_map.get(str(appr.get("status") or "pending"), "editable")
+        draft = {
+            "from": str(args.get("from") or args.get("sender") or os.getenv("GROKBOT_SMTP_FROM", "me@phonework.local")),
+            "to": _email_list(args.get("to")),
+            "cc": _email_list(args.get("cc")),
+            "bcc": _email_list(args.get("bcc")),
+            "subject": str(args.get("subject") or ""),
+            "body": str(args.get("body") or ""),
+        }
+        items.append({
+            "id": f"{row['id']}:mail",
+            "kind": "openmuse.email_draft",
+            "data": {
+                "draft": draft,
+                "groupId": str(appr.get("id") or row["id"]),
+                "status": status,
+                "route": {"platform": "email", "providerIdentifier": "smtp"},
+                "verified": {"platform": "email", "sendingAddress": draft["from"]},
+            },
+            "status": "completed",
+            "text": f"邮件草稿 · {draft['subject']}",
+            "created_at": row["created_at"],
+            "role": "assistant",
+            "files": [],
+        })
     items.append(message(row))
     return items
 

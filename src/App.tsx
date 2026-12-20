@@ -16,7 +16,7 @@ import {
   INITIAL_BOTS,
   INITIAL_MESSAGES,
 } from './data/mockData'
-import { unifiedBridge } from './services/bridge'
+import { isTeachingCommand, unifiedBridge } from './services/bridge'
 import {
   cloudClient,
   type CloudProfile,
@@ -192,6 +192,9 @@ function mapCloudMessage(raw: Record<string, unknown>): ChatMessage {
     content: waitingForTakeover ? '' : String(raw.content || ''),
     timestamp: formatTimeShort(typeof raw.created_at === 'number' ? raw.created_at : undefined),
     computerSteps,
+    suggestedActions: Array.isArray(meta.suggestedActions)
+      ? meta.suggestedActions.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 3)
+      : undefined,
     attachments,
     cards: Array.isArray(meta.cards) ? meta.cards : [],
     approvalCard,
@@ -928,15 +931,16 @@ export function App() {
     const native = unifiedBridge.isNativeAndroid()
     // An app launch such as “打开浏览器” doesn't require a workstation.
     const localLaunch = /^(?:请|麻烦)?(?:帮我)?(?:打开|启动|进入)(?:一下)?(?:[\u4e00-\u9fff\w]{0,10}(?:浏览器|邮箱|邮件)|word|excel|ppt)(?:app)?[。！!]?$/i.test(text.trim())
-    const cloudRequest = targetMode === 'computer' || files.length > 0 ||
+    const lesson = native && targetMode !== 'computer' && !files.length && isTeachingCommand(text)
+    const cloudRequest = !lesson && (targetMode === 'computer' || files.length > 0 ||
       EXPLICIT_CLOUD_RE.test(text) || /云端|云电脑|工作站/.test(text) ||
-      (CLOUD_WORK_RE.test(text) && !EXPLICIT_PHONE_RE.test(text) && !localLaunch)
+      (CLOUD_WORK_RE.test(text) && !EXPLICIT_PHONE_RE.test(text) && !localLaunch))
     if (localOnly && cloudRequest) {
       return { ok: false, status: 'failed', error: cloudConnected
         ? '这是本机对话，请新建云端对话处理此任务'
         : '此任务需要云端电脑，请先连接工作站' }
     }
-    const phone = localOnly || shouldRouteToPhone(text, targetMode, files.length > 0, native)
+    const phone = lesson || localOnly || shouldRouteToPhone(text, targetMode, files.length > 0, native)
     if (phone) {
       if (files.length || !unifiedBridge.isNativeAndroid()) {
         return { ok: false, status: 'failed', error: '手机模式仅支持在安卓端发送文字' }
@@ -1001,7 +1005,7 @@ export function App() {
             id: nextPhoneMsgId('p'),
             botId,
             role: 'bot',
-            content: formatPhoneReply(res),
+            content: lesson && res.reason ? res.reason : formatPhoneReply(res),
             timestamp: formatTimeShort(),
             computerSteps: res.steps?.length ? res.steps : undefined,
           })
@@ -1517,6 +1521,7 @@ export function App() {
 
           {route.view === 'settings' && (
             <SettingsView
+              onPartnerAdded={() => void hydrateFromCloud().catch(() => {})}
               bots={bots}
               skillId={route.skillId}
               profile={profile}

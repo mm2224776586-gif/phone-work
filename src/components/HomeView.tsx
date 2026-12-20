@@ -113,7 +113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div
-      className="relative flex h-full w-full flex-col bg-[#F2F2F7]"
+      className="home-surface relative flex h-full w-full flex-col bg-[#F2F2F7]"
       style={{
         backgroundImage:
           'radial-gradient(ellipse 90% 42% at 50% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(242, 242, 247, 0) 100%)',

@@ -541,6 +541,32 @@ class CloudComputerClient {
     return this.request<{ checks: Record<string, DiagnosticCheck> }>('/api/diagnostics')
   }
 
+  pages() {
+    return this.request<{ pages: StationPage[] }>('/api/pages')
+  }
+
+  page(id: string) {
+    return this.request<{ page: StationPage }>('/api/pages/' + encodeURIComponent(id))
+  }
+
+  updatePage(path: 'new' | 'comment' | 'action', id: string, data: Record<string, string>) {
+    const creating = path === 'new'
+    return this.request<{ page?: StationPage }>('/api/pages' + (creating ? '' : '/' + encodeURIComponent(id) + '/' + path), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(creating ? { title: data.title, slug: 'mobile-' + id, sections: [{ heading: '任务清单', items: [] }] } : data),
+    })
+  }
+
+  templates() {
+    return this.request<{ templates: StationTemplate[] }>('/api/templates')
+  }
+
+  importTemplate(slug: string) {
+    return this.request<{ bot: { name: string } }>('/api/templates/' + encodeURIComponent(slug) + '/import', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    })
+  }
+
   skills() {
     return this.request<{ skills: CloudSkill[] }>('/api/skills')
   }
@@ -1029,6 +1055,14 @@ class CloudComputerClient {
       triggerReconnect()
     }
   }
+}
+
+export type StationTemplate = { slug: string; name: string; summary: string; category: string }
+export type StationPage = {
+  id: string; title: string; summary: string; version: number
+  sections: { id: string; heading: string; body: string; items: { id: string; text: string; done: boolean }[] }[]
+  comments?: { id: string; section_id: string; body: string }[]
+  revisions?: { id: string; version: number; note: string }[]
 }
 
 export const cloudClient = new CloudComputerClient()

@@ -14,7 +14,7 @@
 
 - [Phone Work](https://github.com/mm2224776586-gif/phone-work) 是主仓库。原开发机在 Windows 的 D:\phone-work，工作分支 codex/zivora-integration。公开 main 使用筛选后的源码快照，提交历史不同。先看 git status 与 git log，再用 git diff 比较文件树。不要直接合并两套历史，否则可能重新引入已移除的私人地址。
 - [Zivora 固定版本](https://github.com/haomingweng3-eng/zivora-team/tree/d7344c702843ea3df54015dc61e1782e0a2081da) 提供电脑页面、人物资源和交互参考。保留 Phone Work 手机 UI，电脑用原页加适配层，云端用 DSH 和 V6。私有资源、账号、签名与数据库不随公开源码提供。
-- Android 版本以 [build.gradle](android/app/build.gradle) 为准，当前 v3.1.16 / 35。Windows 是支持右侧预览和拖拽的桌面版，PC 文件桥是单独进程。最近交接记载 ECS 版本为 v3117b，不能据此推断手机是 v3.1.17。实际在线版本要另行核对。
+- Android 版本以 [build.gradle](android/app/build.gradle) 为准，当前 v3.1.21 / 40，新增本机「教我做」，见 [操作说明](PROJECT_GUIDE.md#教我做)。Windows 是支持右侧预览和拖拽的桌面版，PC 文件桥是单独进程。最近交接记载 ECS 版本为 v3117-dd9d322，实际在线版本要另行核对。
 - 本地近期功能提交依次为 90a9150（课表与时钟）、17e1f6a（真人拖拽）、f0658b6（PC 文件桥）、11a64dc（审批误报修复）。这些编号用于本机追溯，公开 main 可以按下文的文件名和符号搜索。
 
 ## 一条任务从哪里进、到哪里结束

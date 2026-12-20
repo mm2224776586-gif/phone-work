@@ -55,7 +55,37 @@ export interface NoticeRules {
   post: boolean
 }
 
+export type PhoneLesson = {
+  id: string
+  app: string
+  name: string
+  alias: string
+  steps: { label: string; goal: string; scroll: boolean; checked?: boolean; review?: boolean }[]
+}
+export type TeachingState = {
+  active: boolean
+  notice: string
+  draft: PhoneLesson | null
+  skills: PhoneLesson[]
+}
+export type TeachingAction =
+  | { op: 'state' | 'stop' }
+  | { op: 'record'; pkg: string }
+  | { op: 'manualVideo'; pkg: string; labels: string[] }
+  | { op: 'revise'; id: string; labels: string[] }
+  | { op: 'run' | 'delete' | 'discard'; id: string }
+  | { op: 'save'; id: string; name: string; alias: string }
+
+export function isTeachingCommand(text: string) {
+  return /^(?:请|麻烦)?(?:帮我)?(?:执行|运行|调用)(?:手机)?技能/.test(text.replace(/[\s，。！？、：,.!?:「」“”]/g, ''))
+}
+
 interface MobileUseBridgeNativePlugin {
+  teaching(options: TeachingAction): Promise<TeachingState>
+  teaching(options: { op: 'apps' }): Promise<{ apps: { pkg: string; name: string }[] }>
+  teaching(options: { op: 'recognize'; frames: string[] }): Promise<{ text: string }>
+  teaching(options: { op: 'video'; pkg: string; frames: string[]; model: string; transcript: string }): Promise<{ draft: PhoneLesson }>
+  teaching(options: { op: 'learn'; id: string }): Promise<{ draft: PhoneLesson }>
   openHotel(options:{url:string,summary:string}):Promise<void>
   getStatus(): Promise<NativePhoneStatus>
   saveL2Config(options: {
@@ -234,6 +264,12 @@ export type Inbound = {
 }
 
 export const unifiedBridge = {
+  teaching: (action: TeachingAction) => MobileUseNative.teaching(action),
+  teachingApps: () => MobileUseNative.teaching({ op: 'apps' }),
+  recognizeLesson: (frames: string[]) => MobileUseNative.teaching({ op: 'recognize', frames }),
+  videoLesson: (pkg: string, frames: string[], model: string, transcript: string) =>
+    MobileUseNative.teaching({ op: 'video', pkg, frames, model, transcript }),
+  learnLesson: (id: string) => MobileUseNative.teaching({ op: 'learn', id }),
   async syncStationModel() { return (await MobileUseNative.syncStationModel()).ok },
 
   async importantMessages(options: { op: 'get' | 'set' | 'open_access'; selected?: string[]; terms?: string }): Promise<NoticeRules> {

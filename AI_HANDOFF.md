@@ -95,7 +95,7 @@ finally { Pop-Location }
 ```
 
 - [android/app/build.gradle](android/app/build.gradle) 管理 versionCode、versionName 和 applicationId。当前包名 `com.phonework.grokbot`。本机 SDK 可检查 `.android-sdk`，JDK 和 AAR 依赖见 README。
-- 产物 `android/app/build/outputs/apk/debug/app-debug.apk`。已有可用安装包 `grok-bot-v3.1.16.apk`（前版 `grok-bot-v3.1.15.apk`）在本机项目根目录。发布新版本时更新版本号，核对签名证书摘要与已安装版本一致。
+- 产物 `android/app/build/outputs/apk/debug/app-debug.apk`。已有可用安装包 `grok-bot-v3.1.21.apk`（前版 `grok-bot-v3.1.20.apk`）在本机项目根目录。发布新版本时更新版本号，核对签名证书摘要与已安装版本一致。
 - 需要真机升级时用 `adb install -r` 覆盖。遇到签名不匹配先找原签名。不要卸载、清数据、重置手机工作站或重新生成用户身份。
 - 改动后检查首页、旧聊天、工作站及本次功能。纯 Windows 改动不需要更新 APK。
 
@@ -170,7 +170,7 @@ finally { Remove-Item Env:PW_DOCK -ErrorAction SilentlyContinue }
 
 仅在任务包含云端发布时使用。普通源码修改先在本地完成。当前使用 Tailscale 私网，经 HTTPS 接入，由 Caddy 和 grokbot.service 提供服务。不要为排障直接开放公网或关闭鉴权。
 
-- 本机部署 SSH 别名为 `phonework-deploy`，权限有限。先确认连通性和 `/opt/phonework/current` 实际指向。记录中的当前发布为 `releases/v3117b`（前版 `releases/v3117pc`、`releases/v3116drag`、`releases/v3114b` 已保留），不要凭本文覆盖更新的目录。
+- 本机部署 SSH 别名为 `phonework-deploy`，权限有限。先确认连通性和 `/opt/phonework/current` 实际指向。记录中的当前发布为 `releases/v3117-dd9d322`（前版 `releases/v3117b`、`releases/v3117pc`、`releases/v3116drag`、`releases/v3114b` 已保留），不要凭本文覆盖更新的目录。
 - 新建独立版本目录，保留上一版和部署专用配置。对照 [服务单元](cloud-backend/deploy/grokbot.service) 和 [Caddy 配置](cloud-backend/deploy/Caddyfile)，核实实际机器配置。不要编辑运行中的正式数据库。
 - 切换前检查活动任务，使用隔离数据运行相关测试。为新版本设置独立的 `cloud-backend/snapshot-before-start` 标记。服务启动时在数据库初始化前执行 release_snapshot。不要照搬上版标记或跳过备份失败。
 - 快照位于 `/var/lib/grokbot/backups/<标记>`。核对 verified.json 和鉴权健康接口 `snapshot_verified`。备份含敏感数据，属于同机升级前快照，不能替代异地备份。

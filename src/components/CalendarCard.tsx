@@ -7,8 +7,14 @@ export type CalendarCardData = {
   uid?: string
   sequence?: number
   day: string
+  end_day?: string
   start_min: number
   duration_min: number
+  total_duration_min?: number
+  all_day?: boolean
+  multi_day?: boolean
+  recurrence?: string
+  rrule?: string
   timezone?: string
 }
 
@@ -155,7 +161,12 @@ export function CalendarCard({
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold text-black">{data.summary}</div>
           <div className="mt-0.5 text-[11px] text-black/55">
-            {[prettyDay(day).slice(-2), data.location, `${mins} 分钟`].filter(Boolean).join(' · ')}
+            {[
+              prettyDay(day).slice(-2),
+              data.recurrence || null,
+              data.all_day ? '全天' : data.multi_day ? '跨天' : `${mins} 分钟`,
+              data.location,
+            ].filter(Boolean).join(' · ')}
           </div>
         </div>
         {modified && (

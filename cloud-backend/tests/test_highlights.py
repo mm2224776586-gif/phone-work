@@ -86,9 +86,9 @@ def test_ics_calendar_card_parsing_and_cards_for(tmp_path):
     assert [c["kind"] for c in cards] == ["result", "file", "calendar"]
     assert cards[2]["data"]["summary"] == "项目整合评审"
 
-    # Recurring events are intentionally skipped.
+    # Keep the recurrence rule on the event card.
     recurring = ics.replace(b"SEQUENCE:1", b"RRULE:FREQ=DAILY")
-    assert calendar_card(recurring) is None
+    assert calendar_card(recurring)["rrule"] == "FREQ=DAILY"
 
 
 def test_watch_page_modes_and_ssrf_guard(tmp_path):

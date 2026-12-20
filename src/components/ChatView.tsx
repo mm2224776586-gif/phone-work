@@ -661,6 +661,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         {/* Computer Activity Steps */}
                         {!!msg.computerSteps?.length && <StepList steps={msg.computerSteps} />}
 
+                        {/* Suggested Follow-up Actions (Grok Bot style pills) */}
+                        {Array.isArray(msg.suggestedActions) && msg.suggestedActions.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {msg.suggestedActions.slice(0, 3).map((label: string) => (
+                              <button
+                                key={label}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6)
+                                  setInput(label)
+                                }}
+                                className="apple-press rounded-full border border-black/10 bg-black/[0.04] px-3 py-1 text-[12px] font-medium text-black/75 transition hover:bg-black/[0.08]"
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
                         {/* File Attachments (inline tappable image preview + save-to-gallery lightbox + download) */}
                         {msg.attachments && msg.attachments.length > 0 && (
                           <div className="mt-3 space-y-2">

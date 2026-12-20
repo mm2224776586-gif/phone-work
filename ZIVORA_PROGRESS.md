@@ -150,3 +150,33 @@
 ## 2026-12-19 · ECS v3117b 修复数据清洗脚本误触发敏感审批
 - 修复 [tools.py](cloud-backend/app/tools.py) 中 `run_python` 的 `sensitive_intent` 误判：对脚本 `purpose`、Python 注释/字符串/f-string 中无害的数据清洗表述（如“删除重复行/缺失值/异常值”“remove outliers”）及纯局部计数变量（如 `removed_rows`）做精确脱敏，不再误弹「允许执行可能删除文件或付款的操作吗？」；真正删除磁盘文件（`os.remove` / `unlink` / `删除原始文件`）和付款操作保持严格拦截。
 - 补充 [test_sheet.py](cloud-backend/tests/test_sheet.py) 回归测试，本地与 ECS 隔离 `pytest` 均 34/34 通过；ECS 已切至 `/opt/phonework/releases/v3117b`（保留 `v3117pc`），`grokbot.service` `active`，本机 PC 文件桥自动重连恢复 `connected: true`。真机此前实测已从桌面拉取 `实验数据.xlsx` 并成功输出 `方案对比图.png` 与 `实验数据_清洗汇总.xlsx`。
+
+## Grok 卡片与 Pages 整合
+
+基于 haomingweng3-eng/phone-work 的 feat/grok-cards-and-fixes（57359e8）移植，保留本地 Git 历史。手机设置中的「界面风格」可切换经典玻璃和 Grok 暖白，默认经典。聊天支持周日程、购物、消费分类、重复及跨日 ICS、建议追问。桌面增加卡片和邮件草稿映射。
+
+Pages 的版本、批注和清单操作使用工作站数据目录中的 pages.db。/api/pages 和 /api/templates 需要工作站认证，尚无独立手机端管理页。页面视图通过 HTTPS 提供 15 分钟单页会话。计划字段只保存配置。私网 watch_page 默认关闭，显式设置 GROKBOT_ALLOW_PRIVATE_WATCH=1 才开放。
+
+本机独立保留 desktop/motion 与 public/motion（含许可证），不随本仓库提交。需要离线构建时，从上述固定提交单独取这两个目录，保留 LF 和原始字节，手机校验 SHA-384。未提供本地资源时可回退到已校验的缓存或 HTTPS 服务。设置 PW_OFFLINE_MOTION=1 后运行 node desktop-web/mobile-smoke.cjs public/motion 可测试离线资源。
+
+## Android v3.1.17（36）教我做
+
+- 设置页 TeachingPanel.tsx 通过 MobileUseBridgePlugin.teaching 连接 PhoneTeaching.kt、TeachingRules.kt 和 TeachingStore.kt。手机聊天使用明确的「执行技能」前缀。本机技能独立加密保存，不修改云端浏览器技能、麦克风或语音通话。
+- 录制限本人主动选择的应用，3 分钟超时。只按用户核对后的按钮标签请求 L2，固定顺序和控件，AI 输出限命名、别名和步骤说明。回放仅使用可见且唯一的无障碍节点，不按坐标盲点。常用导航之外的点击需确认，敏感步骤交还。
+- PLK110 真机同签名覆盖升级，录制世界时钟和秒表，L2 生成名称与说明，保存后再次覆盖验证持久化及自动切换，删除测试技能。未验证医院小程序、医保码或交易。前端构建通过，Android 9 项单测通过。独立 APK 在本机项目根目录，不含另行分发的 motion 资源。
+
+## 三端更新 3.1.18（37）
+
+- ECS 从 v3117b 切换至 v3117-dd9d322，标记 pre-v3117-dd9d322，健康接口验证启动前快照。启用公开网页监控。隔离测试 27 项通过，实测商品搜索及网页读取。
+- Windows 基于 roster-retry 重建，990 项资源验证，保留原工作站与两个 Profile，重启后进入原聊天，PC 桥在线。旧安装保留在本机临时目录 pw-release-dd9d322/previous。
+- 手机同签名覆盖，私人本机包含已校验离线头像。新增设置中的 Pages 与模板入口。真机读取模板和页面，隔离工作站测试清单、批注、版本和导入，不在正式环境新增测试数据。APK 和私有资源不入库。
+
+## Android 3.1.19（38）
+
+- 教我做支持同页重复点击、选项目标状态和草稿补录。i山大自习室观察可见楼栋列表，结合楼名补齐校区导航，旧技能只在加载时补齐。真机验证原技能成功抵达「青岛校区振声苑」，从头示范也录到三步。
+- VideoTeaching.tsx 导入录屏，默认用 ML Kit 本机中文识别、核对文字后提交 L2。已有 DeepSeek 配置用文字模式，直接视觉输入返回 400。真机测试视频抽取 11 帧，纠正文字后产生三步草稿。没有上报事件且无画面变化的点击仍可能漏记。
+- 原签名覆盖，安装包哈希核对一致，Android 10 项单元测试通过。本次无云端或 Windows 变更。
+
+## Android 3.1.20（39）
+
+官方 DeepSeek 接口使用 deepseek-flash 分析视频预览帧。核对文字模式继续使用手机 L2 文本模型，调整 JSON 输出和超时、截断提示，增加无需发送数据的手动草稿。真机使用合成视频抽取 11 帧，两条路径均返回三步。没有发送用户原录屏。安装包与真机哈希一致。

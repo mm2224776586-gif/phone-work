@@ -471,15 +471,14 @@ def create_app(settings: CloudSettings | None = None) -> FastAPI:
         from .diagnostics import run_checks
         return await run_checks(container)
 
-    if private and os.getenv("GROKBOT_DESKTOP") == "1":
-        @app.get("/api/motion/{name}")
-        def motion(name: str):
-            path = Path(__file__).resolve().parents[2] / "desktop" / "motion" / name
-            if name not in {"open-bot.js", "spec.js", "player.js"} or not path.is_file():
-                raise HTTPException(404)
-            data = path.read_bytes().replace(b"canvas.clientWidth * devicePixelRatio",
-                                             b"canvas.clientWidth * Math.min(2,devicePixelRatio)")
-            return Response(data, media_type="application/javascript", headers={"Cache-Control": "private,max-age=86400"})
+    @app.get("/api/motion/{name}")
+    def motion(name: str):
+        path = Path(__file__).resolve().parents[2] / "desktop" / "motion" / name
+        if name not in {"open-bot.js", "spec.js", "player.js"} or not path.is_file():
+            raise HTTPException(404)
+        data = path.read_bytes().replace(b"canvas.clientWidth * devicePixelRatio",
+                                         b"canvas.clientWidth * Math.min(2,devicePixelRatio)")
+        return Response(data, media_type="application/javascript", headers={"Cache-Control": "private,max-age=86400"})
 
     @app.get("/api/health", dependencies=[Depends(check_auth)])
     async def health():
@@ -1397,6 +1396,171 @@ def create_app(settings: CloudSettings | None = None) -> FastAPI:
     async def delete_memory(memory_id: str):
         container.db.forget_memory(memory_id)
         return {"ok": True}
+
+    # ---------- Pages 2.0 (Persistent Live Pages) ----------
+
+    def _pages_store():
+        from .pages_store import PagesStore
+        return PagesStore(container.settings.data_dir / "pages.db")
+
+    @app.get("/api/pages", dependencies=[Depends(check_auth)])
+    async def list_pages(bot_id: str = "", limit: int = 50):
+        return {"pages": _pages_store().list_pages(bot_id=bot_id, limit=limit)}
+
+    @app.post("/api/pages", dependencies=[Depends(check_auth)])
+    async def upsert_page(payload: dict[str, Any]):
+        page = _pages_store().upsert_page(
+            title=str(payload.get("title") or "未命名页面"),
+            slug=str(payload.get("slug") or ""),
+            page_id=str(payload.get("page_id") or ""),
+            summary=str(payload.get("summary") or ""),
+            sections=payload.get("sections") if isinstance(payload.get("sections"), list) else [],
+            bot_id=str(payload.get("bot_id") or ""),
+            thread_id=str(payload.get("thread_id") or ""),
+            metadata=payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {},
+            note=str(payload.get("note") or "API 更新"),
+        )
+        return {"page": page}
+
+    @app.get("/api/pages/{page_id}", dependencies=[Depends(check_auth)])
+    async def get_page(page_id: str):
+        store = _pages_store()
+        page = store.get_page(page_id)
+        if not page:
+            raise HTTPException(404, "页面不存在")
+        page["revisions"] = store.list_revisions(page["id"])
+        return {"page": page}
+
+    # A browser's follow-up fetches do not inherit the WebView's bearer header.
+    # Restrict each short-lived session to one page and recheck device revocation.
+    page_sessions: dict[str, tuple[str, str, float]] = {}
+
+    async def page_auth(request: Request, page_id: str):
+        session = page_sessions.get(request.cookies.get("pw_page", ""))
+        if session and session[0] == page_id and session[2] > time.monotonic() and valid(session[1]):
+            if request.method == "GET" or request.headers.get("x-page-action") == "1":
+                return None
+        return check_auth(request)
+
+    @app.get("/api/pages/{page_id}/view")
+    async def view_page(page_id: str, token=Depends(page_auth)):
+        from fastapi.responses import HTMLResponse
+        store = _pages_store()
+        page = store.get_page(page_id)
+        if not page:
+            raise HTTPException(404, "页面不存在")
+        response = HTMLResponse(store.render_page_html(page), headers={
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "SAMEORIGIN",
+        })
+        if token and all(c.isalnum() or c in "_-" for c in page_id) and page_id.isascii():
+            now = time.monotonic()
+            for key in [key for key, value in page_sessions.items() if value[2] <= now]:
+                del page_sessions[key]
+            if len(page_sessions) >= 128:
+                page_sessions.pop(next(iter(page_sessions)))
+            key = secrets.token_urlsafe(32)
+            page_sessions[key] = (page_id, token, now + 900)
+            response.set_cookie("pw_page", key, path=f"/api/pages/{page_id}/",
+                                max_age=900, secure=True, httponly=True, samesite="strict")
+        return response
+
+    @app.post("/api/pages/{page_id}/comment", dependencies=[Depends(page_auth)])
+    async def comment_page(page_id: str, payload: dict[str, Any]):
+        try:
+            cmt = _pages_store().add_comment(
+                page_id,
+                str(payload.get("body") or ""),
+                section_id=str(payload.get("section_id") or ""),
+                author=str(payload.get("author") or "user"),
+            )
+            return {"comment": cmt}
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/pages/{page_id}/action", dependencies=[Depends(page_auth)])
+    async def action_page(page_id: str, payload: dict[str, Any]):
+        try:
+            page = _pages_store().apply_action(
+                page_id,
+                str(payload.get("action") or ""),
+                section_id=str(payload.get("section_id") or ""),
+                item_id=str(payload.get("item_id") or ""),
+                text=str(payload.get("text") or ""),
+            )
+            return {"page": page}
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/pages/{page_id}/schedule", dependencies=[Depends(check_auth)])
+    async def schedule_page(page_id: str, payload: dict[str, Any]):
+        try:
+            page = _pages_store().set_schedule(page_id, str(payload.get("schedule_cron") or payload.get("cron") or ""))
+            return {"page": page}
+        except KeyError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    # ---------- Bot Template Market ----------
+
+    @app.get("/api/templates", dependencies=[Depends(check_auth)])
+    async def list_bot_templates(category: str = "", featured: bool = False, q: str = ""):
+        from . import templates_catalog
+        return {
+            "templates": templates_catalog.list_templates(category=category, featured_only=featured, q=q),
+            "categories": templates_catalog.categories(),
+        }
+
+    @app.get("/api/templates/export/{bot_id}", dependencies=[Depends(check_auth)])
+    async def export_bot_template(bot_id: str):
+        from . import templates_catalog
+        bot = container.db.get_bot(bot_id)
+        if not bot:
+            raise HTTPException(404, "伙伴不存在")
+        return {"template": templates_catalog.export_bot_template(bot, container.db.list_skills())}
+
+    @app.get("/api/templates/{slug}", dependencies=[Depends(check_auth)])
+    async def get_bot_template(slug: str):
+        from . import templates_catalog
+        tpl = templates_catalog.get_template(slug)
+        if not tpl:
+            raise HTTPException(404, "模板不存在")
+        return {"template": tpl}
+
+    @app.post("/api/templates/{slug}/import", dependencies=[Depends(check_auth)])
+    async def import_bot_template(slug: str, payload: dict[str, Any] | None = None):
+        from . import templates_catalog
+        tpl = templates_catalog.get_template(slug)
+        if not tpl:
+            raise HTTPException(404, "模板不存在")
+        overrides = payload or {}
+        app_cfg = {**(tpl.get("appearance") or {}), **(overrides.get("appearance") or {})}
+        bot = container.db.create_bot(
+            name=str(overrides.get("name") or tpl["name"])[:40],
+            shape=str(app_cfg.get("shape") or "circle"),
+            color=str(app_cfg.get("color") or "#111111"),
+            eye_tilt=float(app_cfg.get("eye_tilt") or 0.0),
+            system_prompt=str(overrides.get("system_prompt") or tpl.get("system_prompt") or ""),
+            connected_apps=list(tpl.get("required_connectors") or []),
+            appearance=app_cfg,
+        )
+        installed_skills = []
+        for sk in tpl.get("skills") or []:
+            installed_skills.append(
+                container.db.save_skill(
+                    slug=f"{sk['slug']}-{bot['id'][-4:]}",
+                    name=sk["name"],
+                    description=sk.get("description", ""),
+                    trigger_hints=sk.get("trigger_hints", ""),
+                    steps_md=sk.get("steps_md", ""),
+                    bot_ids=[bot["id"]],
+                    source="template",
+                )
+            )
+        return {"bot": bot, "skills": installed_skills, "template": tpl}
 
     # ---------- Standard MCP Server Hub ----------
 

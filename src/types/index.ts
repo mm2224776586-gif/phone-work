@@ -101,6 +101,7 @@ export interface ChatMessage {
   timestamp: string
   timeDivider?: string
   computerSteps?: ComputerStep[]
+  suggestedActions?: string[]
   skillDraft?: SkillDraft
   approvalCard?: ApprovalCardData
   secureStoreCard?: SecureStoreCardData

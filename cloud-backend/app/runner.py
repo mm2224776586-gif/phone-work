@@ -796,6 +796,8 @@ class CloudRunManager:
         delivered_artifacts: list[dict[str, Any]] = []
         tool_cards: list[dict[str, Any]] = []
         tool_comparisons: list[dict[str, Any]] = []
+        tool_schedules: list[dict[str, Any]] = []
+        tool_richcards: list[dict[str, Any]] = []
         immediately_posted_ids: set[str] = set()
         evidence = {"reflexions":0,"verify_retries":0}
         progress = ProgressTracker()
@@ -1166,6 +1168,8 @@ class CloudRunManager:
                     delivered_artifacts.clear()
                     tool_cards.clear()
                     tool_comparisons.clear()
+                    tool_schedules.clear()
+                    tool_richcards.clear()
                     evidence["artifact_ids"] = []
                     verifier.missing_formats.clear()
                     if ctx.plan_board:
@@ -1480,6 +1484,20 @@ class CloudRunManager:
                         travel = travel_card(tool_name,result_obj.get("result"))
                         if travel:
                             tool_cards.append(travel)
+                    if tool_name in ("search_products", "show_spending") and result_obj.get("ok"):
+                        if isinstance(result_obj.get("cards"), list):
+                            tool_cards.extend(result_obj["cards"][:2])
+                            del tool_cards[12:]
+                        if isinstance(result_obj.get("richcard"), dict):
+                            tool_richcards.append(result_obj["richcard"])
+                            del tool_richcards[4:]
+                    if tool_name == "show_weekly_schedule" and result_obj.get("ok"):
+                        if isinstance(result_obj.get("cards"), list):
+                            tool_cards.extend(result_obj["cards"][:2])
+                            del tool_cards[12:]
+                        if isinstance(result_obj.get("schedule"), dict):
+                            tool_schedules.append(result_obj["schedule"])
+                            del tool_schedules[2:]
                     if tool_name == "compare_options" and result_obj.get("ok"):
                         if isinstance(result_obj.get("cards"), list):
                             tool_cards.extend(result_obj["cards"][:4])
@@ -1689,6 +1707,18 @@ class CloudRunManager:
                 }
                 if tool_comparisons:
                     msg_meta["comparisons"] = tool_comparisons
+                if tool_schedules:
+                    msg_meta["schedules"] = tool_schedules
+                if tool_richcards:
+                    msg_meta["richcards"] = tool_richcards
+                try:
+                    from .proactive_polish import derive_suggested_actions
+                    tools_used = [str(s.get("tool") or "") for s in steps if isinstance(s, dict)]
+                    suggestions = derive_suggested_actions(final_reply, tools_used=tools_used, cards=all_cards)
+                    if suggestions:
+                        msg_meta["suggestedActions"] = suggestions
+                except Exception:
+                    pass
                 bot_msg = self.db.add_message(
                     thread_id=ctx.thread_id,
                     bot_id=ctx.bot_id,
@@ -2233,6 +2263,13 @@ class CloudRunManager:
             "routine_propose": "准备自动化提案",
             "email_send": f"准备发送邮件给 {args.get('to', '')}",
             "phone_bridge": f"联动手机执行：{str(args.get('command_text', ''))[:24]}",
+            "show_weekly_schedule": f"整理周日程并检查冲突：{str(args.get('title') or '本周日程')[:18]}",
+            "search_products": f"实查在售商品与价格：{str(args.get('query') or '')[:18]}",
+            "show_spending": f"生成消费与预算拆分：{str(args.get('title') or '开销明细')[:18]}",
+            "upsert_persistent_page": f"更新活页面：{str(args.get('title') or '进度页')[:18]}",
+            "list_persistent_pages": "查看已保存的活页面",
+            "watch_page": f"巡检网页变化：{str(args.get('url') or '')[:26]}",
+            "compare_options": f"生成对比卡：{str(args.get('title') or '方案对比')[:18]}",
         }
         if self.mcp_hub is not None and self.mcp_hub.is_mcp_tool(tool_name):
             return self.mcp_hub.describe_tool(tool_name)

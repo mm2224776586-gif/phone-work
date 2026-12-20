@@ -18,6 +18,8 @@ import {
 import type { Bot } from '../types'
 import { VaultPanel } from './VaultPanel'
 import { SkillsPanel } from './SkillsPanel'
+import { TeachingPanel } from './TeachingPanel'
+import { StationPanel } from './StationPanel'
 import { unifiedBridge, type NativePhoneStatus, type NoticeRules } from '../services/bridge'
 import {
   cloudClient,
@@ -31,6 +33,7 @@ import {
 import { luminousTintStyle, triggerHaptic } from '../utils/appleMotion'
 
 interface SettingsViewProps {
+  onPartnerAdded: () => void
   bots: Bot[]
   skillId?: string
   profile: CloudProfile
@@ -74,6 +77,7 @@ const API_PRESETS = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   bots,
   skillId,
+  onPartnerAdded,
   profile,
   onProfileChange,
   cloudConnected = false,
@@ -404,6 +408,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
 
+        <label className="apple-card flex items-center justify-between rounded-[22px] p-4">
+          <span className="text-[15px] font-medium">界面风格</span>
+          <select
+            className="bg-transparent text-[14px] text-black/65"
+            defaultValue={document.documentElement.classList.contains('warm-white') ? 'warm-white' : 'classic'}
+            onChange={event => {
+              const theme = event.target.value
+              localStorage.setItem('pw.theme', theme)
+              document.documentElement.classList.toggle('warm-white', theme === 'warm-white')
+            }}
+          >
+            <option value="classic">经典玻璃</option>
+            <option value="warm-white">Grok 暖白</option>
+          </select>
+        </label>
+
         {/* Phone Control & L2 LLM Configuration (NEW!) */}
         <div>
           <div className="apple-caption mb-2 px-1.5 text-[13px] font-semibold text-black/50">
@@ -483,6 +503,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="h-[0.5px] bg-black/[0.08]" />
+
+            {unifiedBridge.isNativeAndroid() && <TeachingPanel visionModel={/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(phoneStatus?.baseUrl || baseUrl) ? 'deepseek-flash' : visionModel} />}
 
             {/* Desktop System Floating Orb Toggle */}
             <div className="flex items-center justify-between">
@@ -1124,6 +1146,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
 
                 <VaultPanel />
+                {cloudConnected && <StationPanel onPartnerAdded={onPartnerAdded} />}
                 <SkillsPanel bots={bots} skillId={skillId} />
 
                 {/* Long-Term Memory Manager */}

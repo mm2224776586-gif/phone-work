@@ -73,3 +73,40 @@ def quiet_hours_active(
         wake = dt.datetime.combine(day, end, zone).timestamp()
         return True, wake
     return False, now_ts
+
+
+def derive_suggested_actions(
+    reply: str = "",
+    *,
+    tools_used: list[str] | set[str] | tuple[str, ...] = (),
+    cards: list[dict] | None = None,
+    limit: int = 3,
+) -> list[str]:
+    """Derive up to `limit` concise, context-aware follow-up action pills for a bot reply."""
+    used = {str(t or "").strip() for t in tools_used}
+    kinds = {str((c or {}).get("kind") or "").strip() for c in (cards or []) if isinstance(c, dict)}
+    text = (reply or "").lower()
+    picks: list[str] = []
+
+    def add(label: str) -> None:
+        if label and label not in picks and len(picks) < limit:
+            picks.append(label)
+
+    if "show_weekly_schedule" in used or "schedule" in kinds or "calendar" in kinds:
+        add("导出 ICS 日历")
+        add("检查下周冲突")
+    if "search_products" in used or "shopping" in kinds:
+        add("按价格排序")
+        add("对比前两款")
+    if "show_spending" in used or "spending" in kinds:
+        add("调整预算比例")
+        add("导出消费明细")
+    if "upsert_persistent_page" in used or "list_persistent_pages" in used:
+        add("追加一条待办")
+        add("设成每周刷新")
+    if any(k in text for k in ("航班", "高铁", "酒店", "行程", "旅行", "天气")):
+        add("改成雨天备选")
+    if any(k in text for k in ("邮件", "草稿", "回复")):
+        add("改得更简洁")
+
+    return picks[: max(0, limit)]

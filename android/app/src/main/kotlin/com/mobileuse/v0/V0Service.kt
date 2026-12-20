@@ -93,9 +93,11 @@ class V0Service : AccessibilityService() {
     /** dsh-Go style system-level Control Capsule + SafetyGate 3-button confirmation card. */
     @Volatile
     internal var controlOverlay: SystemControlOverlay? = null
+    internal val teaching by lazy { com.phonework.grokbot.phone.PhoneTeaching(this) }
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                teaching.stop()
                 l0.stopActive()
             }
         }
@@ -173,6 +175,7 @@ class V0Service : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (teaching.active) runCatching { teaching.event(event) }.onFailure { teaching.stop("页面已变化，教学停止") }
         events.add(event)
         appStart.onEvent(event)
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
@@ -223,6 +226,7 @@ class V0Service : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        teaching.stop()
     }
 
     /**
@@ -288,6 +292,7 @@ class V0Service : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        teaching.stop()
         runCatching { unregisterReceiver(screenOffReceiver) }
         controlOverlay?.destroyAll()
         controlOverlay = null
@@ -298,6 +303,7 @@ class V0Service : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        teaching.stop()
         if (instance === this) instance = null
         runCatching { unregisterReceiver(screenOffReceiver) }
         controlOverlay?.destroyAll()
