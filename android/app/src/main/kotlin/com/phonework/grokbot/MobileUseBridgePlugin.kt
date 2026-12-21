@@ -613,7 +613,7 @@ class MobileUseBridgePlugin : Plugin() {
                     put("status", "needs_permission")
                     put("route", "phone_l2")
                     put("confidence", decision.confidence)
-                    put("reason", "请先开启 Grok Bot 无障碍服务")
+                    put("reason", "请先开启 Phone Bot 无障碍服务")
                     put("targetBotId", decision.targetBotId)
                 })
                 return
@@ -697,7 +697,7 @@ class MobileUseBridgePlugin : Plugin() {
             put(
                 "reason",
                 if (decision.route != ExecutionRoute.CLOUD_VM && svc == null) {
-                    "请先在「设置 → Android 无障碍服务」开启 Grok Bot 手机操控"
+                    "请先在「设置 → Android 无障碍服务」开启 Phone Bot 手机操控"
                 } else {
                     decision.reason
                 }
@@ -824,10 +824,52 @@ class MobileUseBridgePlugin : Plugin() {
         worker.execute {
             runCatching {
                 when (op) {
+                    "test_focus_ai" -> {
+                        FocusInbox.test(context.applicationContext) { report ->
+                            call.resolve(JSObject().put("report", report.orEmpty()))
+                        }
+                    }
+                    "inbox" -> {
+                        val ids = call.getArray("ack")
+                        val ack = (0 until (ids?.length() ?: 0)).map { ids!!.getString(it) }.toSet()
+                        call.resolve(JSObject().put("items", FocusInbox.pending(context, ack)))
+                    }
+                    "preview_latest" -> {
+                        val pkg = requireNotNull(call.getString("pkg"))
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            val found = runCatching { ImportantMessages.previewLatest(pkg) }.getOrDefault(false)
+                            call.resolve(JSObject().put("found", found))
+                        }
+                    }
+                    "focus" -> {
+                        val id = requireNotNull(call.getString("pkg")).trim()
+                        require(id.isNotEmpty() && id != context.packageName)
+                        val term = call.getString("filter").orEmpty().trim()
+                        require(term.length <= 100)
+                        val prefs = context.getSharedPreferences(ImportantMessages.STORE, android.content.Context.MODE_PRIVATE)
+                        synchronized(ImportantMessages::class.java) {
+                            val rules = JSONObject(prefs.getString("focus", "{}") ?: "{}")
+                            if (call.getBoolean("remove", false) == true) rules.remove(id)
+                            else rules.put(id, term)
+                            prefs.edit().putString("focus", rules.toString()).apply()
+                        }
+                        call.resolve(ImportantMessages.config(context))
+                    }
+                    "post_settings" -> {
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        call.resolve(ImportantMessages.config(context))
+                    }
                     "open_access" -> {
-                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        val service = ComponentName(context, ImportantMessages::class.java)
+                        val details = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, service.flattenToString())
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
+                        runCatching { context.startActivity(details) }.getOrElse {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
                         call.resolve(ImportantMessages.config(context))
                     }
                     "set" -> {
@@ -895,7 +937,7 @@ class MobileUseBridgePlugin : Plugin() {
 
     @PluginMethod
     fun showSystemNotification(call: PluginCall) {
-        val title = call.getString("title", "Grok Bot 云端进展") ?: "Grok Bot 云端进展"
+        val title = call.getString("title", "Phone Bot 云端进展") ?: "Phone Bot 云端进展"
         val body = call.getString("body", "") ?: ""
         val ok = runCatching {
             val nm = context.getSystemService(NotificationManager::class.java) ?: error("no service")

@@ -364,7 +364,7 @@ internal class L0Host(private val service: V0Service) {
 
     private fun runDshL2(text: String, stop: AtomicBoolean, prior: List<Pair<Map<String, Any?>, String>>): Map<String, Any?> {
         val overlay = service.controlOverlay
-        overlay?.showCapsule("Grok Bot · 手机 L2", "正在规划：$text")
+        overlay?.showCapsule("Phone Bot · 手机 L2", "正在规划：$text")
         return try {
             val planner = OpenAiCompatL2Planner(configProvider = {
                 val cfg = PhoneWorkPrefs.loadL2Config(service)
@@ -402,12 +402,12 @@ internal class L0Host(private val service: V0Service) {
             )
             activeDshRunner = runner
             val result = runner.run(text, stop, prior) { stepNote ->
-                overlay?.showCapsule("Grok Bot · 手机 L2", stepNote)
+                overlay?.showCapsule("Phone Bot · 手机 L2", stepNote)
             }
             val end = (result["end"] as? String) ?: "done"
             val msg = (result["message"] as? String).orEmpty()
             overlay?.showCapsule(
-                if (end == "done") "Grok Bot · 已完成" else "Grok Bot · 已暂停",
+                if (end == "done") "Phone Bot · 已完成" else "Phone Bot · 已暂停",
                 msg.ifEmpty { "任务已结束" },
             )
             result

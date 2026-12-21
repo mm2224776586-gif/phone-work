@@ -1,7 +1,7 @@
 """Zero-dependency standard MCP Server (stdio) for fast web page fetching & HTML-to-text extraction.
 
 Runs cleanly over standard MCP JSON-RPC stdio via `python -m app.mcp_fetch_server`,
-giving Grok Bot instant, zero-browser web reading without waiting on external npm downloads.
+giving Phone Bot instant, zero-browser web reading without waiting on external npm downloads.
 """
 from __future__ import annotations
 

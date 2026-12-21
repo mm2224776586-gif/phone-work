@@ -279,7 +279,7 @@ object CourseScheduleStore {
      * 3) Reads ALL periods (morning/afternoon/evening) for targetDate & updates course_schedule.json.
      * 4) If alarm requested, creates REAL visible labeled alarms in the phone's built-in Clock app
      *    via AlarmClock.ACTION_SET_ALARM (and syncs reminders to System Calendar).
-     * 5) Automatically returns to Grok Bot with structured course list and step trace.
+     * 5) Automatically returns to Phone Bot with structured course list and step trace.
      */
     fun executeLiveCourseTask(
         svc: com.mobileuse.v0.V0Service,
@@ -552,7 +552,7 @@ object CourseScheduleStore {
             Thread.sleep(500L)
         }
 
-        // 4) Automatically bring Grok Bot back to foreground
+        // 4) Automatically bring Phone Bot back to foreground
         onStep("已完成，正在返回对话…")
         runCatching {
             val backIntent = android.content.Intent(svc, com.phonework.grokbot.MainActivity::class.java).apply {

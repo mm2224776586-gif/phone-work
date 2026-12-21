@@ -464,7 +464,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     (messages.length > 0 || bot.computer.needsHumanTakeover)
 
   return (
-    <div className="animate-slide-right relative flex h-full w-full flex-col bg-white">
+    <div className="animate-slide-right relative flex h-full w-full flex-col screen-surface bg-white">
       {/* Apple HIG Scroll Edge Blur Mask behind Floating Glass Chrome */}
       <div className="scroll-edge-top pointer-events-none absolute inset-x-0 top-0 z-20 h-32" />
 
@@ -652,7 +652,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   ) : (
                     <div className="max-w-[89%] min-w-0 space-y-2.5">
                       <div className="apple-bubble-bot overflow-hidden break-words rounded-[22px] rounded-bl-[7px] px-4 py-3.5 text-[15.5px] leading-[1.6] text-black/90">
-                        <ChatMarkdown text={msg.content} />
+                        {msg.id.startsWith('notice-') ? <div className="whitespace-pre-wrap break-words">{msg.content}</div> : <ChatMarkdown text={msg.content} />}
 
                         {(!!msg.attachments?.length || !!msg.cards?.length) && localStorage.getItem('pw.cards') !== 'off' &&
                           <React.Suspense fallback={null}><ResultCards library={library} cards={msg.cards} files={msg.attachments || []}
@@ -661,7 +661,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         {/* Computer Activity Steps */}
                         {!!msg.computerSteps?.length && <StepList steps={msg.computerSteps} />}
 
-                        {/* Suggested Follow-up Actions (Grok Bot style pills) */}
+                        {/* Suggested Follow-up Actions (Phone Bot style pills) */}
                         {Array.isArray(msg.suggestedActions) && msg.suggestedActions.length > 0 && (
                           <div className="mt-2.5 flex flex-wrap gap-1.5">
                             {msg.suggestedActions.slice(0, 3).map((label: string) => (
@@ -979,7 +979,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onClick={() => setShowPlusSheet(false)}
         >
           <div
-            className="animate-slide-up w-full rounded-t-[32px] bg-[#F3F3F7]/96 px-4 pt-2.5 pb-8 shadow-[0_-12px_40px_rgba(0,0,0,0.14)] backdrop-blur-2xl"
+            className="animate-slide-up w-full rounded-t-[32px] matte-panel bg-[#F3F3F7]/96 px-4 pt-2.5 pb-8 shadow-[0_-12px_40px_rgba(0,0,0,0.14)] backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3.5 h-[4.5px] w-9 rounded-full bg-black/20" />

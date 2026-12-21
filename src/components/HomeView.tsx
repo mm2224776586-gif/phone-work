@@ -1,7 +1,7 @@
 import { cloudClient, type CloudProfile, type SearchHit, type SearchResults } from '../services/cloudClient'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
-  Archive,
+  Archive, Bell,
   ChevronDown,
   ChevronRight,
   ChevronsRight,
@@ -30,7 +30,7 @@ interface HomeViewProps {
   activeAutomationsCount: number
   onSelectBot: (botId: string) => void
   onSelectConversation: (convId: string) => void
-  onOpenAutomations: () => void
+  onOpenAutomations: (focus?: boolean) => void
   onOpenLibrary: () => void
   onOpenProjects: () => void
   onOpenSettings: () => void
@@ -113,11 +113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div
-      className="home-surface relative flex h-full w-full flex-col bg-[#F2F2F7]"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 90% 42% at 50% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(242, 242, 247, 0) 100%)',
-      }}
+      className="relative flex h-full w-full flex-col screen-surface bg-[#F2F2F7]"
     >
       {/* Scrollable Body */}
       <div className="no-scrollbar safe-top-pad flex-1 overflow-y-auto px-4 pb-28">
@@ -134,9 +130,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div
               className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[2px] border-white text-[14px] font-semibold tracking-tight text-white"
               style={{
-                background: 'linear-gradient(180deg, #7A5D57 0%, #5D433E 100%)',
+                background: 'var(--profile-bg, linear-gradient(180deg, #7A5D57 0%, #5D433E 100%))',
                 boxShadow:
-                  '0 2px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.08)',
+                  'var(--profile-shadow, 0 2px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.08))',
               }}
             >
               {profile.profile_avatar_text}
@@ -200,6 +196,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </button>
 
+          <div className="ml-[58px] h-px bg-black/5" />
+          <button type="button" onClick={() => onOpenAutomations(true)}
+            className="apple-press-row flex min-h-[54px] w-full items-center gap-3 px-4 text-left">
+            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-black/5"><Bell size={18} /></span>
+            <span className="apple-headline flex-1 text-[16px] font-semibold">主动关注</span>
+            <span className="text-xs text-black/50">有变化再提醒</span><ChevronRight size={16} className="text-black/25" />
+          </button>
           {/* Apple HIG: inset hairline aligned with label text */}
           <div className="ml-[58px] h-[0.5px] bg-black/[0.075]" />
 
@@ -389,9 +392,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="truncate text-[15.5px] font-medium text-black">
+                      {conv.focusUnread && <span aria-label="未读" className="mr-2 inline-block h-2 w-2 rounded-full bg-blue-500" />}
                       {conv.title}
                     </div>
-                    <div className="mt-0.5 text-[12.5px] text-black/45">
+                    <div className="mt-0.5 truncate text-[12.5px] text-black/45">
                       {conv.dateLabel}
                     </div>
                   </button>
@@ -477,7 +481,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onQuickCompose()
           }}
           aria-label="新建对话"
-          className="liquid-glass apple-press flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full text-black/85"
+          className="compose-action liquid-glass apple-press flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full text-black/85"
         >
           <SquarePen size={19} strokeWidth={1.85} />
         </button>

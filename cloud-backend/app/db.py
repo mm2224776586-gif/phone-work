@@ -1,4 +1,4 @@
-"""SQLite (WAL) persistence layer for the Grok Bot Persistent Cloud Computer.
+"""SQLite (WAL) persistence layer for the Phone Bot Persistent Cloud Computer.
 
 All Bots share a single persistent cloud workspace & browser profile, while each Bot
 has its own persona, thread history, runs, approvals, artifacts, automations, and memory.
@@ -1015,7 +1015,7 @@ class Database:
             return result
 
     def submit_message(self, thread_id, bot_id, content, meta, existing_run_id, client_id, parent_run_id=None,
-                       *, digest="", source="", target="", intent="", expected=None):
+                       *, digest="", source="", target="", intent="", expected=None, silent_event=False):
         """One SQLite transaction per user turn, including steering and retry receipts."""
         with self._lock, self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
@@ -1035,7 +1035,9 @@ class Database:
                     return {"mode": row["mode"], "run_id": row["run_id"], "message": msg, "replayed": True}
             if intent == "steer" and (not expected or expected != existing_run_id):
                 raise ProtocolConflict("stale_run")
-            msg = self.add_message(thread_id, bot_id, "user", content, meta, commit=False)
+            # A watcher needs an idempotency receipt, but has no human chat turn.
+            msg = ({"id": short_id("event")} if silent_event else
+                   self.add_message(thread_id, bot_id, "user", content, meta, commit=False))
             rid = existing_run_id or self.create_run(thread_id, bot_id, content, commit=False, parent_run_id=parent_run_id)["id"]
             if not existing_run_id:
                 target = self.phone_target(parent_run_id) or target

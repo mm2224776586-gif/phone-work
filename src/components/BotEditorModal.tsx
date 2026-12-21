@@ -78,7 +78,7 @@ export const BotEditorModal: React.FC<BotEditorModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="animate-slide-up flex max-h-[92%] w-full flex-col overflow-hidden rounded-t-[30px] bg-[#F2F2F7] shadow-2xl"
+        className="animate-slide-up flex max-h-[92%] w-full flex-col overflow-hidden rounded-t-[30px] matte-panel bg-[#F2F2F7] shadow-2xl"
         style={{
           transform: `translateY(${dragY}px)`,
           transition: isDragging

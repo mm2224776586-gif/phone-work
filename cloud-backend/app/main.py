@@ -1,4 +1,4 @@
-"""FastAPI Server for Grok Bot Persistent Cloud Computer (REST + SSE + WebSockets)."""
+"""FastAPI Server for Phone Bot Persistent Cloud Computer (REST + SSE + WebSockets)."""
 from __future__ import annotations
 
 import asyncio
@@ -279,6 +279,7 @@ class ScheduleReq(BaseModel):
 
 
 class AutomationPatchReq(BaseModel):
+    fast_mail: bool | None = None
     enabled: bool | None = None
     title: str | None = None
     schedule_cron: str | None = None
@@ -388,7 +389,7 @@ def create_app(settings: CloudSettings | None = None) -> FastAPI:
             await container.browser.shutdown()
             container.db.close()
 
-    app = FastAPI(title="Grok Bot Persistent Cloud Computer", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Phone Bot Persistent Cloud Computer", version="1.0.0", lifespan=lifespan)
     app.state.container = container
 
     app.add_middleware(
@@ -515,9 +516,10 @@ def create_app(settings: CloudSettings | None = None) -> FastAPI:
     @app.get("/api/profile", dependencies=[Depends(check_auth)])
     def get_profile():
         name = container.db.get_setting("profile_name") or "个人工作站"
+        subtitle = container.db.get_setting("profile_subtitle", "Phone Bot")
         return {"profile_name": name,
                 "profile_avatar_text": container.db.get_setting("profile_avatar_text") or name[:2],
-                "profile_subtitle": container.db.get_setting("profile_subtitle", "Grok Bot")}
+                "profile_subtitle": "Phone Bot" if (subtitle or "").casefold() == "grok bot" else subtitle}
 
     @app.put("/api/profile", dependencies=[Depends(check_auth)])
     def put_profile(req: ProfileReq):
@@ -1342,11 +1344,37 @@ def create_app(settings: CloudSettings | None = None) -> FastAPI:
         fields = req.model_dump(exclude_none=True)
         if auto["trigger_type"] == "schedule" and ("schedule_label" in fields or "schedule_cron" in fields):
             fields.update(schedule_fields(req.schedule_label or req.schedule_cron or ""))
-        if "enabled" in fields:
+        if "fast_mail" in fields:
+            if auto["trigger_type"] != "email_watcher":
+                raise HTTPException(422, "只有邮件关注支持 30 秒检查")
+            config = {**auto["trigger_config"], "fast_mail": fields.pop("fast_mail")}
+            fields["trigger_config_json"] = json.dumps(config, ensure_ascii=False)
+            auto = {**auto, "trigger_config": config}
+        if "enabled" in fields or "trigger_config_json" in fields:
             fields["next_run_at"] = container.scheduler.next_time({**auto, **fields})
         auto = container.db.update_automation(auto_id, **fields)
         container.scheduler.publish(auto_id)
         return {"automation": auto}
+
+    @app.post("/api/automations/{auto_id}/mail-review/{validity}/{uid}", dependencies=[Depends(check_auth)])
+    async def review_mail(auto_id: str, validity: int, uid: int):
+        from .scheduler import read_mail
+        auto = container.db.get_automation(auto_id)
+        if not auto or auto["trigger_type"] != "email_watcher":
+            raise HTTPException(404, "邮件任务不存在")
+        thread = container.db.ensure_bot_thread(auto["bot_id"])
+        if not container.db.submission_run(thread["id"], f"auto:{auto_id}:mail:{validity}:{uid}"):
+            raise HTTPException(404, "没有对应的历史邮件提醒")
+        try:
+            context = await asyncio.to_thread(read_mail, container.db, {}, (validity, uid))
+        except Exception:
+            raise HTTPException(502, "只读补查失败，请检查邮箱状态")
+        if not context:
+            raise HTTPException(404, "原邮件已不可用")
+        try:
+            return await container.scheduler.trigger_now(auto_id, context, f"review:{validity}:{uid}")
+        except BlockingIOError:
+            raise HTTPException(409, "请等待当前任务结束")
 
     @app.get("/api/automations/{auto_id}/runs", dependencies=[Depends(check_auth)])
     async def history(auto_id: str):

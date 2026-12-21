@@ -119,7 +119,7 @@ async def fetch_live_products(
 
 
 def build_shopping_card(query: str, items: list[dict[str, Any]], *, max_price: float | None = None) -> tuple[dict, dict]:
-    """Build both mobile Card envelope and Grok Bot native shopping v2 card payload."""
+    """Build both mobile Card envelope and Phone Bot native shopping v2 card payload."""
     ref_id = "shp_" + secrets.token_hex(6)
     mobile_card = {
         "schema_version": 1,

@@ -47,7 +47,14 @@ export interface NativePhoneStatus {
   confirmPolicy: 'ASK_EVERY_TIME' | 'ONCE_PER_TASK' | 'ALWAYS_ALLOW'
 }
 
+type NoticeRequest = { op: 'get' | 'set' | 'open_access' | 'post_settings'; selected?: string[]; terms?: string } |
+  { op: 'focus'; pkg: string; filter?: string; remove?: boolean }
+
+export type FocusEvent = { id: string; pkg: string; label: string; at: number; text: string; advice?: string; report?: string }
+
 export interface NoticeRules {
+  focus?: Record<string, string>
+  reports?: { pkg: string; at: number }[]
   apps: { id: string; label: string }[]
   selected: string[]
   terms: string
@@ -108,6 +115,9 @@ interface MobileUseBridgeNativePlugin {
   openMobileUseSettings(): Promise<{ ok: boolean }>
   requestIgnoreBatteryOptimization(): Promise<{ ok: boolean; alreadyIgnored?: boolean }>
   openAppDetailsSettings(): Promise<{ ok: boolean }>
+  importantMessages(options: { op: 'test_focus_ai' }): Promise<{report: string}>
+  importantMessages(options: { op: 'inbox'; ack: string[] }): Promise<{items: FocusEvent[]}>
+  importantMessages(options: { op: 'preview_latest'; pkg: string }): Promise<{found: boolean}>
   addListener(event: 'phoneProgress', handler: (msg: { command_id: string; status: PhoneStatus; detail?: string }) => void): Promise<{ remove(): Promise<void> }>
   dispatchText(options: { text: string; botId?: string; forcePhone?: boolean; command_id: string }): Promise<RouteDispatchResponse>
   wakeVoice(): Promise<{ ok: boolean }>
@@ -124,7 +134,7 @@ interface MobileUseBridgeNativePlugin {
   injectSteer(options: { instruction: string }): Promise<{ ok: boolean }>
   resolveSafetyGate(options: { choice: 'allow_once' | 'allow_round' | 'cancel' }): Promise<{ ok: boolean }>
   syncStationModel(): Promise<{ok:boolean}>
-  importantMessages(options: { op: 'get' | 'set' | 'open_access'; selected?: string[]; terms?: string }): Promise<NoticeRules>
+  importantMessages(options: NoticeRequest): Promise<NoticeRules>
   connection(options: { value?: string }): Promise<{value: string}>
   localChats(options: { value?: string }): Promise<{value?: string}>
   consumeInbound(): Promise<Inbound>
@@ -246,7 +256,7 @@ function localClassifyFallback(text: string, currentBotId: string): RouteDispatc
   return {
     route: 'cloud_vm',
     confidence: 0.88,
-    reason: '长耗时、文档处理或持续云端任务，交给 Grok Bot 云端电脑推进',
+    reason: '长耗时、文档处理或持续云端任务，交给 Phone Bot 云端电脑推进',
     targetBotId,
     source: 'local-fallback',
   }
@@ -264,6 +274,9 @@ export type Inbound = {
 }
 
 export const unifiedBridge = {
+  testFocusAI: () => MobileUseNative.importantMessages({op:'test_focus_ai'}),
+  focusInbox: (ack: string[] = []) => MobileUseNative.importantMessages({op:'inbox', ack}),
+  previewLatest: (pkg: string) => MobileUseNative.importantMessages({op:'preview_latest', pkg}),
   teaching: (action: TeachingAction) => MobileUseNative.teaching(action),
   teachingApps: () => MobileUseNative.teaching({ op: 'apps' }),
   recognizeLesson: (frames: string[]) => MobileUseNative.teaching({ op: 'recognize', frames }),
@@ -272,7 +285,7 @@ export const unifiedBridge = {
   learnLesson: (id: string) => MobileUseNative.teaching({ op: 'learn', id }),
   async syncStationModel() { return (await MobileUseNative.syncStationModel()).ok },
 
-  async importantMessages(options: { op: 'get' | 'set' | 'open_access'; selected?: string[]; terms?: string }): Promise<NoticeRules> {
+  async importantMessages(options: NoticeRequest): Promise<NoticeRules> {
     if (!this.isNativeAndroid()) {
       return { apps: [], selected: [], terms: '截止、改期、取消、变更、紧急、务必、请确认、断网', access: false, post: false }
     }

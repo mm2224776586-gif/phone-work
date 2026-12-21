@@ -360,7 +360,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }
 
   return (
-    <div className="animate-slide-right relative flex h-full w-full flex-col bg-[#F2F2F7]">
+    <div className="animate-slide-right relative flex h-full w-full flex-col screen-surface bg-[#F2F2F7]">
       {/* Liquid Glass Top Bar */}
       <div className="safe-top-pad flex items-center justify-between px-4 pb-3">
         <button
@@ -387,7 +387,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div
               className="flex h-12 w-12 items-center justify-center rounded-full text-[15px] font-semibold text-white shadow-sm"
               style={{
-                background: 'linear-gradient(180deg, #7A5D57 0%, #5D433E 100%)',
+                background: 'var(--profile-bg, linear-gradient(180deg, #7A5D57 0%, #5D433E 100%))',
               }}
             >
               {profile.profile_avatar_text}
@@ -420,7 +420,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }}
           >
             <option value="classic">经典玻璃</option>
-            <option value="warm-white">Grok 暖白</option>
+            <option value="warm-white">Phone Bot 暖白</option>
           </select>
         </label>
 
@@ -443,7 +443,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="text-[12px] text-black/48">
                     {phoneStatus?.accessibilityEnabled
                       ? `V0 运行中 · L0 ${phoneStatus.l0SkillsCount ?? 14} 技能 / ${phoneStatus.l0PagesCount ?? 15} 页面地图${phoneStatus.l1Loaded ? ' · L1 ONNX 已就绪' : ''}`
-                      : '需在系统无障碍中开启“Grok Bot 手机操控”'}
+                      : '需在系统无障碍中开启“Phone Bot 手机操控”'}
                   </div>
                 </div>
               </div>
@@ -727,7 +727,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Cloud Computer Section (Real Backend Connection + Memory + Email) */}
         <div>
           <div className="apple-caption mb-2 px-1.5 text-[13px] font-semibold text-black/50">
-            Bot 的云端电脑（Grok Bot 持久工作站）
+            Bot 的云端电脑（Phone Bot 持久工作站）
           </div>
           <div className="apple-card space-y-3 rounded-[22px] p-4">
             <div className="flex items-center justify-between gap-3">

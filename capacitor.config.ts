@@ -2,14 +2,14 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'com.phonework.grokbot',
-  appName: 'Grok Bot',
+  appName: 'Phone Bot',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
     cleartext: true,
   },
   android: {
-    backgroundColor: '#f2f2f7',
+    backgroundColor: '#fcfcfc',
     allowMixedContent: true,
   },
 }

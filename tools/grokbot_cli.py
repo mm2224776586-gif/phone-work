@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Grok Bot Unified CLI — fast control & live E2E verification for Cloud Computer + USB Android Phone.
+"""Phone Bot Unified CLI — fast control & live E2E verification for Cloud Computer + USB Android Phone.
 
 Usage (via d:\\phone-work\\grokbot.cmd):
   grokbot doctor                         Check backend components and latency
@@ -41,7 +41,7 @@ def _adb(*args: str, timeout: int = 15) -> tuple[int, str, str]:
 
 
 def cmd_status(base_url: str) -> int:
-    print(f"=== Grok Bot CLI Status ({base_url}) ===")
+    print(f"=== Phone Bot CLI Status ({base_url}) ===")
     ok_all = True
     try:
         with httpx.Client(timeout=5.0, trust_env=False) as c:
@@ -257,7 +257,7 @@ def cmd_phone(action: str, extra: list[str]) -> int:
 
 def cmd_verify(base_url: str) -> int:
     print("============================================================")
-    print("  Grok Bot Live End-to-End Verification (Cloud + Phone)")
+    print("  Phone Bot Live End-to-End Verification (Cloud + Phone)")
     print("============================================================")
     results: list[tuple[str, bool, str]] = []
 
@@ -318,7 +318,7 @@ def cmd_verify(base_url: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="grokbot", description="Grok Bot CLI")
+    parser = argparse.ArgumentParser(prog="grokbot", description="Phone Bot CLI")
     parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Cloud backend URL (default: http://127.0.0.1:18870)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

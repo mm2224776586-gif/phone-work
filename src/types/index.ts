@@ -159,6 +159,7 @@ export interface Bot {
 }
 
 export interface QuickConversation {
+  focusUnread?: boolean
   projectId?: string
   botId?: string
   archived?: boolean
@@ -233,7 +234,7 @@ export type ActiveRoute =
   | { view: 'home' }
   | { view: 'bot-chat'; botId: string; draft?: string; messageId?: string }
   | { view: 'quick-chat'; conversationId: string; draft?: string; messageId?: string }
-  | { view: 'automations' }
+  | { view: 'automations'; focus?: boolean }
   | { view: 'library'; projectId?: string; file?: LibraryFile }
   | { view: 'projects'; projectId?: string }
   | { view: 'settings'; skillId?: string }

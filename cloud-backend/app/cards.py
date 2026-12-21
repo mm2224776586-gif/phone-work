@@ -301,7 +301,7 @@ def spending_card(
     currency: str = "CNY",
     pending_amount: float = 0.0,
 ) -> tuple[dict, dict]:
-    """Build mobile SpendingCard envelope + Grok Bot native `finance_spending` richcard payload."""
+    """Build mobile SpendingCard envelope + Phone Bot native `finance_spending` richcard payload."""
     merged: dict[str, int] = {}
     for item in (categories or [])[:12]:
         if not isinstance(item, dict):

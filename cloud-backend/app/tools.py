@@ -1,4 +1,4 @@
-"""Complete 4-tier Grok Bot Cloud Computer Tool Suite.
+"""Complete 4-tier Phone Bot Cloud Computer Tool Suite.
 
 Execution priority (speed + reliability):
   L1 Native Tools: PDF/DOCX/XLSX/TXT reading & writing, workspace files, artifact delivery,

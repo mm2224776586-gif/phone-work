@@ -77,7 +77,7 @@ def project_messages(row):
                 "role": "assistant",
                 "files": [],
             })
-    # Project email approvals/drafts into Grok Bot native `openmuse.email_draft` cards
+    # Project email approvals/drafts into Phone Bot native `openmuse.email_draft` cards
     appr = meta.get("approvalCard")
     if isinstance(appr, dict) and isinstance(appr.get("args"), dict) and appr["args"].get("tool") == "email_send":
         args = appr["args"]

@@ -113,7 +113,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   }
 
   return (
-    <div className="animate-slide-right relative flex h-full w-full flex-col bg-[#F2F2F7]">
+    <div className="animate-slide-right relative flex h-full w-full flex-col screen-surface bg-[#F2F2F7]">
       {/* Liquid Glass Top Bar */}
       <div className="safe-top-pad flex items-center justify-between px-4 pb-2">
         <button

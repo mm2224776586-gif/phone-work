@@ -11,6 +11,7 @@ class TriggerConfig(BaseModel):
     keyword: str = ""
     from_contains: str = ""
     subject_contains: str = ""
+    fast_mail: bool | None = None
     poll_minutes: int | None = Field(default=None, ge=5, le=1440)
 
 
@@ -30,6 +31,8 @@ def routine_fields(req, timezone):
     fields = req.model_dump(exclude={"trigger_config"})
     kind = req.trigger_type
     config = req.trigger_config.model_dump(mode="json", exclude_none=True)
+    if config.get("fast_mail") and kind != "email_watcher":
+        raise ValueError("只有邮件关注支持 30 秒检查")
     if kind == "schedule":
         fields.update(parse_schedule(req.schedule_label or req.schedule_cron, timezone))
     else:
@@ -39,6 +42,6 @@ def routine_fields(req, timezone):
         label = {"webpage_watcher": "网页变化监控", "email_watcher": "邮件监控", "webhook": "Webhook"}[kind]
         now = time.time()
         fields.update(schedule_label=label, schedule_cron="", next_run_at=None if kind == "webhook" else now,
-                      preview=[] if kind == "webhook" else [now + i*60*config["poll_minutes"] for i in range(3)])
+                      preview=[] if kind == "webhook" else [now + i*(30 if config.get("fast_mail") else 60*config["poll_minutes"]) for i in range(3)])
     fields["trigger_config"] = config
     return fields

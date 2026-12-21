@@ -20,7 +20,7 @@ GitHub 公开的是源码和连接方法。每位部署者使用自己的服务�
 
 ## 3. 手机先连接，电脑再配对
 
-1. 手机打开 Grok Bot → 设置 → Bot 的云端电脑。地址填 `https://phonework.example.ts.net`，不加 /grok/。用自己工作站的访问令牌或可用的短时配对码连接。私有模式不在启动日志打印局域网配对码。管理员应在可信环境确认有效令牌配置，文件方式对应后端数据目录的 remote_token.txt。不要把令牌写进 URL 或发到 GitHub。
+1. 手机打开 Phone Bot → 设置 → Bot 的云端电脑。地址填 `https://phonework.example.ts.net`，不加 /grok/。用自己工作站的访问令牌或可用的短时配对码连接。私有模式不在启动日志打印局域网配对码。管理员应在可信环境确认有效令牌配置，文件方式对应后端数据目录的 remote_token.txt。不要把令牌写进 URL 或发到 GitHub。
 2. Windows 已安装客户端的 `%LOCALAPPDATA%\PhoneWork\Windows\station.txt` 填同一 HTTPS 地址，保存后重开。也可以在已部署原页时访问 `https://phonework.example.ts.net/grok/`。
 3. 在已连接的手机设置点「获取电脑配对码」，在电脑输入 6 位码。浏览器和 Windows 客户端分别配对。换设备时可在手机「管理电脑会话」撤销旧会话。
 4. 手机发送一条无敏感内容的测试消息，电脑打开同一工作站、同一云端对话核对。手机本地对话不会自动上传。

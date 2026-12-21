@@ -4,7 +4,7 @@ package com.phonework.router
  * End-cloud Task Router deciding whether a user utterance executes on:
  * - PHONE_L0_L1: Fast deterministic local Android execution (< 30ms parse via mobile-use L0/OwnL1)
  * - PHONE_L2:    Complex/unknown third-party phone App execution (dsh-Go inspired DshL2Runner)
- * - CLOUD_VM:    Persistent Cloud Computer (phone-workspace-agent / Grok Bot VM)
+ * - CLOUD_VM:    Persistent Cloud Computer (phone-workspace-agent / Phone Bot VM)
  * - HYBRID:      Cross-device pipeline (Phone capture/calendar <-> Cloud VM docs/email)
  */
 enum class ExecutionRoute {
@@ -133,7 +133,7 @@ object TaskRouter {
             )
         }
 
-        // Default to Cloud Computer (Grok Bot VM)
+        // Default to Cloud Computer (Phone Bot VM)
         val inferredBot = when {
             text.contains("训练") || text.contains("loss") || text.contains("map") -> "bot-training"
             text.contains("机票") || text.contains("酒店") || text.contains("行程") -> "bot-travel"
@@ -143,7 +143,7 @@ object TaskRouter {
         return RouteDecision(
             route = ExecutionRoute.CLOUD_VM,
             confidence = 0.88,
-            reason = "长耗时、文档处理或持续云端任务，交给 Grok Bot 云端电脑工作区推进",
+            reason = "长耗时、文档处理或持续云端任务，交给 Phone Bot 云端电脑工作区推进",
             targetBotId = inferredBot,
         )
     }

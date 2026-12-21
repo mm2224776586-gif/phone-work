@@ -1,4 +1,4 @@
-"""Real End-to-End Integration Tests for Grok Bot Persistent Cloud Computer.
+"""Real End-to-End Integration Tests for Phone Bot Persistent Cloud Computer.
 
 Verifies without mocking out real execution:
 1. Upload -> read_document (DOCX/TXT) -> run_python (matplotlib PNG chart) -> save_document -> byte-identical download.
@@ -775,7 +775,7 @@ def test_m3_watchers(tmp_path, monkeypatch):
     inbox.select.return_value = ("OK", [])
     inbox.response.side_effect = [("", [b"10"]), ("", [b"5"]), ("", [b"10"]), ("", [b"7"])]
     inbox.uid.side_effect = [("OK", [b"5 6"]), ("OK", [(b"", b"From: skip\nSubject: Hi")]),
-                             ("OK", [(b"", b"From: Example\nSubject: Hello")])]
+                             ("OK", [(b"", b"From: Example\nSubject: Hello")]), ("OK", [(b"", b"Meeting 15:00")])]
     monkeypatch.setattr("imaplib.IMAP4_SSL", lambda *a, **kw: inbox)
     inbox.__enter__.return_value = inbox
     cfg = {"from_contains": "example"}
@@ -784,6 +784,7 @@ def test_m3_watchers(tmp_path, monkeypatch):
     assert not read_mail(db, cfg)
     assert cfg["last_seen_uid"] == 4
     result = read_mail(db, cfg)
+    assert "Meeting 15:00" in result
     assert cfg["last_seen_uid"] == 6 and "Hello" in result and "skip" not in result
 
 
@@ -3955,3 +3956,79 @@ def test_p14_fallback_and_honest_receipt(tmp_path):
         asyncio.run(check())
     finally:
         c.db.close()
+
+
+def test_mail_body_mime_and_review(tmp_path, monkeypatch):
+    import base64
+    from unittest.mock import MagicMock
+    app = _make_test_app(tmp_path)
+    c = app.state.container
+    inbox = MagicMock()
+    inbox.__enter__.return_value = inbox
+    inbox.select.return_value = ("OK", [])
+    inbox.response.side_effect = lambda k: ("OK", [b"1" if k == "UIDVALIDITY" else b"10"])
+    def uid(op, *args):
+        if op == "search":
+            return "OK", [b"9"]
+        query = args[-1]
+        assert 'BODY.PEEK' in query
+        if 'HEADER.FIELDS' in query:
+            raw = b"From: school@example.test\nSubject: class\nContent-Type: multipart/mixed\n"
+        elif '1.MIME' in query:
+            raw = b"Content-Type: text/plain\nContent-Disposition: attachment\n"
+        elif '2.MIME' in query:
+            raw = b"Content-Type: text/html; charset=utf-8\nContent-Transfer-Encoding: base64\n"
+        else:
+            assert '[2]' in query
+            raw = base64.b64encode('<script>bad()</script><p>明天三点在教室见</p>'.encode())
+        return "OK", [(b"", raw)]
+    inbox.uid.side_effect = uid
+    monkeypatch.setattr("imaplib.IMAP4_SSL", lambda *a, **kw: inbox)
+    for k in ("email_user", "email_pass", "imap_host"):
+        c.db.set_setting(k, "test")
+    planner = ScriptedPlanner([PlannerDecision(kind="done",content="明天三点在教室见。") for i in range(2)])
+    c.runner.planner = planner
+    with TestClient(app) as client:
+        a = c.db.create_automation("bot-guide","测试","","汇报",trigger_type="email_watcher",
+            trigger_config={"uid_validity":1,"last_seen_uid":8,"poll_minutes":5},next_run_at=time.time()+900)
+        aid = a["id"]
+        tid = "thread-bot-guide"
+        before = {m["id"] for m in c.db.list_messages(tid)}
+        client.portal.call(c.scheduler.poll, a)
+        _await_run(c,c.db.automation_runs(aid)[0]["run_id"])
+        added = [m for m in c.db.list_messages(tid) if m["id"] not in before]
+        assert [m["role"] for m in added] == ["bot"]
+        assert added[0]["content"].startswith("你收到了一封新邮件。")
+        assert "明天三点" in added[0]["content"]
+        path = f"/api/automations/{aid}/mail-review/1/"
+        assert client.post(path+"8").status_code == 404
+        result = client.post(path+"9")
+        assert result.status_code == 200
+        _await_run(c,result.json()["run_id"])
+        assert c.db.get_automation(aid)["trigger_config"]["last_seen_uid"] == 9
+        assert len(planner.received_messages) == 2
+        added = [m for m in c.db.list_messages(tid) if m["id"] not in before]
+        assert len(added) == 2 and all(m["role"] == "bot" for m in added)
+        assert all("明天三点在教室见" in str(m) and "bad()" not in str(m) for m in planner.received_messages)
+        assert inbox.select.call_args.kwargs["readonly"] is True
+
+
+def test_fast_mail_interval(tmp_path, monkeypatch):
+    app = _make_test_app(tmp_path)
+    c = app.state.container
+    with TestClient(app) as client:
+        a = c.db.create_automation("bot-guide", "邮件", "", "汇报", trigger_type="email_watcher",
+            trigger_config={"poll_minutes": 8, "last_seen_uid": 73}, next_run_at=time.time()+480)
+        path = "/api/automations/" + a["id"]
+        def change(fast):
+            return client.patch(path, json={"fast_mail": fast}).json()["automation"]
+        fast = change(True)
+        assert 28 < fast["next_run_at"] - time.time() <= 30
+        assert fast["trigger_config"]["last_seen_uid"] == 73
+        monkeypatch.setattr("app.scheduler.read_mail", lambda db, cfg: "")
+        client.portal.call(c.scheduler.poll, fast)
+        assert 28 < c.db.get_automation(a["id"])["next_run_at"] - time.time() <= 30
+        assert 478 < change(False)["next_run_at"] - time.time() <= 480
+        page = c.db.create_automation("bot-guide", "网页", "", "汇报", trigger_type="webpage_watcher",
+            trigger_config={"poll_minutes": 8}, next_run_at=time.time()+480)
+        assert client.patch("/api/automations/"+page["id"], json={"fast_mail": True}).status_code == 422

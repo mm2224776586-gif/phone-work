@@ -15,6 +15,8 @@ import android.service.notification.StatusBarNotification
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import java.security.MessageDigest
+import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * Separate opt-in NotificationListenerService for high-priority user-selected notices.
@@ -23,14 +25,19 @@ import java.security.MessageDigest
  */
 class ImportantMessages : NotificationListenerService() {
     companion object {
+        private var listener: ImportantMessages? = null
+
+        fun previewLatest(pkg: String): Boolean {
+            val service = listener ?: return false
+            val rules = JSONObject(service.getSharedPreferences(STORE, 0).getString("focus", "{}") ?: "{}")
+            if (!rules.has(pkg)) return false
+            return service.activeNotifications.orEmpty().filter { it.packageName == pkg }
+                .sortedByDescending { it.postTime }.any { service.inspect(it, true) }
+        }
+
         const val CHANNEL = "phonework_important_messages"
         const val STORE = "phonework_notice_rules"
         const val DEFAULT_TERMS = "截止、改期、取消、变更、紧急、务必、请确认、断网"
-        private val OTP_PATTERN = Regex(
-            "验证码|动态口令|校验码|一次性密码|\\bOTP\\b|verification code|security code",
-            RegexOption.IGNORE_CASE
-        )
-
         fun isAccessGranted(ctx: Context): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -70,6 +77,8 @@ class ImportantMessages : NotificationListenerService() {
             }
             return JSObject()
                 .put("apps", list)
+                .put("focus", JSONObject(prefs.getString("focus", "{}") ?: "{}"))
+                .put("reports", JSONArray(prefs.getString("reports", "[]") ?: "[]"))
                 .put("selected", JSArray(prefs.getStringSet("apps", emptySet()).orEmpty().toList()))
                 .put("terms", prefs.getString("terms", DEFAULT_TERMS) ?: DEFAULT_TERMS)
                 .put("access", isAccessGranted(ctx))
@@ -89,46 +98,72 @@ class ImportantMessages : NotificationListenerService() {
 
     private val recent = linkedMapOf<String, Long>()
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    override fun onListenerConnected() { listener = this }
+    override fun onListenerDisconnected() { if (listener === this) listener = null }
+    override fun onDestroy() {
+        if (listener === this) listener = null
+        super.onDestroy()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) { inspect(sbn, false) }
+
+    private fun inspect(sbn: StatusBarNotification, preview: Boolean): Boolean {
         val pkg = sbn.packageName
         if (pkg == packageName || sbn.isOngoing || (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) {
-            return
+            return false
         }
         val prefs = getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        if (!prefs.getStringSet("apps", emptySet()).orEmpty().contains(pkg)) return
-        val extras = sbn.notification.extras ?: return
+        val classic = prefs.getStringSet("apps", emptySet()).orEmpty().contains(pkg)
+        val rules = JSONObject(prefs.getString("focus", "{}") ?: "{}")
+        if (!classic && !rules.has(pkg)) return false
+        val extras = sbn.notification.extras ?: return false
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
-        if (body.isEmpty()) return
+        if (body.isEmpty() && title.isBlank()) return false
         val text = (if (title.isNotBlank()) "$title\n$body" else body).take(2000)
-        if (OTP_PATTERN.containsMatchIn(text)) return
+
 
         val terms = (prefs.getString("terms", DEFAULT_TERMS) ?: DEFAULT_TERMS)
             .split('、', ',', '，', '\n')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-        if (terms.none { text.contains(it, ignoreCase = true) }) return
+        val filter = if (rules.has(pkg)) rules.getString(pkg) else null
+        val focused = AttentionMatcher.match(text, filter, if (classic) terms else emptyList()) ?: return false
 
         val key = MessageDigest.getInstance("SHA-256")
             .digest("$pkg\n$text".toByteArray())
             .joinToString("") { "%02x".format(it) }
+        val label = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg)
+        if (preview) {
+            if (focused) FocusInbox.offer(this, key, pkg, label, text, sbn.postTime)
+            return focused
+        }
         val now = SystemClock.elapsedRealtime()
         recent.entries.removeAll { now - it.value > 600_000L }
-        if (key in recent) return
+        if (key in recent) return false
 
-        val nm = getSystemService(NotificationManager::class.java) ?: return
-        if (!nm.areNotificationsEnabled()) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return false
+        if (focused) {
+            FocusInbox.offer(this, key, pkg, label, text, sbn.postTime)
+            val old = JSONArray(prefs.getString("reports", "[]") ?: "[]")
+            val next = JSONArray().put(JSONObject().put("pkg", pkg).put("at", System.currentTimeMillis()))
+            for (i in 0 until minOf(19, old.length())) next.put(old.getJSONObject(i))
+            prefs.edit().putString("reports", next.toString()).apply()
+        }
+        if (recent.size >= 100) recent.remove(recent.keys.first())
+        recent[key] = now
+        if (focused) return true
+        if (!nm.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "重要消息守卫", NotificationManager.IMPORTANCE_HIGH)
             )
-            if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
+            if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         }
 
-        val label = runCatching {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg)
         val review = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_SEND
             type = "text/plain"
@@ -149,14 +184,13 @@ class ImportantMessages : NotificationListenerService() {
         }
         val reminder = builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Phone Work · 重要消息")
+            .setContentTitle("Phone Bot · 重要消息")
             .setContentText("$label 有一条匹配关键词的消息，点开核对")
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setAutoCancel(true)
             .setContentIntent(tap)
             .build()
-        if (recent.size >= 100) recent.remove(recent.keys.first())
-        recent[key] = now
         nm.notify(key, 7201, reminder)
+        return true
     }
 }

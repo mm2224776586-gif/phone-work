@@ -155,7 +155,7 @@ async function test() {
     page.once('dialog', d => d.dismiss())
     await local.fill('打开手电筒')
     await btn('发送').click()
-    await page.getByRole('alert').filter({ hasText: '请先开启 Grok Bot 无障碍服务' }).waitFor()
+    await page.getByRole('alert').filter({ hasText: '请先开启 Phone Bot 无障碍服务' }).waitFor()
     assert.equal(await local.inputValue(), '打开手电筒')
     assert.equal(calls.length, 7)
 

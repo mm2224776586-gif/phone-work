@@ -314,6 +314,7 @@ function mapRoutine(a: Record<string, unknown>): AutomationRoutine {
     schedule: String(a.schedule_label || a.schedule_cron),
     triggerType: schedule ? 'schedule' : 'event',
     eventType: schedule ? undefined : a.trigger_type as AutomationRoutine['eventType'],
+    triggerConfig: a.trigger_config as AutomationRoutine['triggerConfig'],
     hookToken: String(a.hook_token || ''), enabled: Boolean(a.enabled),
     lastRun: a.last_run_at ? time(a.last_run_at) : '尚未运行',
     nextRun: a.next_run_at ? time(a.next_run_at) : '等待触发',
@@ -360,15 +361,19 @@ export function App() {
     useState<Record<string, ChatMessage[]>>(INITIAL_MESSAGES)
   const [conversations, setConversations] =
     useState<QuickConversation[]>([])
-  const { chats: localChats, setChats: setLocalChats, saveError } = useLocalChats()
+  const { chats: localChats, setChats: setLocalChats, saveError } = useLocalChats(route.view === 'quick-chat' ? route.conversationId : undefined)
   const [automations, setAutomations] =
     useState<AutomationRoutine[]>([])
   const [libraryFiles, setLibraryFiles] =
     useState<LibraryFile[]>([])
   const [projects, setProjects] = useState<ProjectItem[]>([])
-  const [profile, setProfile] = useState<CloudProfile>({
-    profile_name: '个人工作站', profile_avatar_text: '个人', profile_subtitle: 'Grok Bot',
+  const [savedProfile, setProfile] = useState<CloudProfile>({
+    profile_name: '个人工作站', profile_avatar_text: '个人', profile_subtitle: 'Phone Bot',
   })
+  // Older workstations can still return the previous default subtitle.
+  const profile = /^grok\s+bot$/i.test(savedProfile.profile_subtitle)
+    ? { ...savedProfile, profile_subtitle: 'Phone Bot' }
+    : savedProfile
 
 
   const [runs, setRuns] = useState<Record<string, LiveRun>>({})
@@ -953,7 +958,7 @@ export function App() {
         if (window.confirm('手机操作需要权限，前往无障碍设置？')) {
           await unifiedBridge.openAccessibilitySettings()
         }
-        return { ok: false, status: 'failed', error: '请先开启 Grok Bot 无障碍服务' }
+        return { ok: false, status: 'failed', error: '请先开启 Phone Bot 无障碍服务' }
       }
       if (phoneStatus && phoneStatus.isRunningL2 === true) {
         return { ok: false, status: 'failed', error: '手机正在执行其他任务，请稍后重试' }
@@ -1331,8 +1336,8 @@ export function App() {
     : null
 
   return (
-    <div className="flex h-[100dvh] w-full items-center justify-center bg-[#E8E8EC] sm:p-4">
-      <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#F5F5F7] sm:h-[min(852px,94dvh)] sm:w-[393px] sm:rounded-[44px] sm:shadow-[0_24px_70px_rgba(0,0,0,0.18)] sm:ring-1 sm:ring-black/10">
+    <div className="flex h-[100dvh] w-full items-center justify-center screen-surface bg-[#E8E8EC] sm:p-4">
+      <div className="relative flex h-full w-full flex-col overflow-hidden screen-surface bg-[#F5F5F7] sm:h-[min(852px,94dvh)] sm:w-[393px] sm:rounded-[44px] sm:shadow-[0_24px_70px_rgba(0,0,0,0.18)] sm:ring-1 sm:ring-black/10">
         <div className="relative flex-1 overflow-hidden">
           <div ref={routeSlotRef} className="absolute inset-0 flex flex-col overflow-hidden">
           {route.view === 'home' && (
@@ -1341,7 +1346,7 @@ export function App() {
               cloudConnected={cloudConnected}
               onSearchHit={openSearchHit}
               bots={bots}
-              conversations={[...localChats, ...conversations.filter((c) => !c.projectId)]}
+              conversations={[...localChats.filter(c => c.pinned), ...localChats.filter(c => !c.pinned), ...conversations.filter((c) => !c.projectId)]}
               activeAutomationsCount={summaryOnly ? autoCount : activeAutomationsCount}
               pendingCount={pendingCount}
               onPending={() => refreshAttention(true)}
@@ -1349,7 +1354,7 @@ export function App() {
               onSelectConversation={(conversationId) =>
                 setRoute({ view: 'quick-chat', conversationId })
               }
-              onOpenAutomations={() => setRoute({ view: 'automations' })}
+              onOpenAutomations={(focus) => setRoute({ view: 'automations', focus })}
               onOpenLibrary={() => setRoute({ view: 'library' })}
               onOpenProjects={() => setRoute({ view: 'projects' })}
               onOpenSettings={() => setRoute({ view: 'settings' })}
@@ -1442,6 +1447,7 @@ export function App() {
 
           {route.view === 'automations' && (
             <AutomationsView
+              focus={route.focus}
               automations={automations}
               bots={bots}
               onBack={() => setRoute({ view: 'home' })}

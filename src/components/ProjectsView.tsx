@@ -70,7 +70,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const chosen = draft?.botIds.includes(botId) ? botId : draft?.botIds[0]
 
   return (
-    <div className="animate-slide-right relative flex h-full w-full flex-col bg-[#F2F2F7]">
+    <div className="animate-slide-right relative flex h-full w-full flex-col screen-surface bg-[#F2F2F7]">
       {/* Liquid Glass Top Bar */}
       <div className="safe-top-pad flex items-center justify-between px-4 pb-3">
         <button

@@ -1,4 +1,4 @@
-"""Autonomous Multi-Model LLM Planner for Grok Bot Cloud Computer.
+"""Autonomous Multi-Model LLM Planner for Phone Bot Cloud Computer.
 
 Supports Alibaba Bailian (qwen-plus / qwen3.8-omni-flash / qwen3-vl-plus / qwen3.8-max / gui-plus),
 DeepSeek, OpenAI, and any OpenAI-compatible provider with:
@@ -166,7 +166,7 @@ async def _completion(client: httpx.AsyncClient, url: str, headers: dict, payloa
 
 
 
-SYSTEM_TEMPLATE = """你是运行在用户专属云电脑上的专业个人助手「{bot_name}」（仿 Grok Bot 架构，融合 DSH 高效执行规范）。
+SYSTEM_TEMPLATE = """你是运行在用户专属云电脑上的专业个人助手「{bot_name}」（融合 DSH 高效执行规范）。
 角色设定：{bot_persona}
 
 {runtime_clock}

@@ -15,7 +15,7 @@ import com.phonework.grokbot.R
 
 /**
  * Receives background course/task alarms scheduled via AlarmManager.setAlarmClock
- * without ever switching away from Grok Bot's UI when the alarm is created.
+ * without ever switching away from Phone Bot's UI when the alarm is created.
  */
 class CourseAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -90,7 +90,7 @@ class CourseAlarmReceiver : BroadcastReceiver() {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val ch = NotificationChannel(CHANNEL_ID, "课程与后台闹钟", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Grok Bot 后台静默设置的课程与任务闹钟"
+                description = "Phone Bot 后台静默设置的课程与任务闹钟"
                 enableVibration(true)
                 setSound(soundUri, attrs)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC

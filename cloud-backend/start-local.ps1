@@ -70,7 +70,7 @@ $LanIp = ($LanCandidates | Select-Object -First 1 -ExpandProperty IPAddress)
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host "  Grok Bot V4 Cloud Computer (MCP + browser-use + DSH)" -ForegroundColor Green
+Write-Host "  Phone Bot V4 Cloud Computer (MCP + browser-use + DSH)" -ForegroundColor Green
 Write-Host "  Local URL     : http://127.0.0.1:$Port" -ForegroundColor White
 if ($LanIp) {
   Write-Host "  Wi-Fi URL     : http://$LanIp`:$Port  (same Wi-Fi)" -ForegroundColor Yellow

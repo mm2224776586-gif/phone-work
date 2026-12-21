@@ -440,7 +440,7 @@ class SystemControlOverlay(
         }
 
         init {
-            contentDescription = "Grok Bot Mobile-Use 语音悬浮球"
+            contentDescription = "Phone Bot Mobile-Use 语音悬浮球"
             elevation = 14f
         }
 

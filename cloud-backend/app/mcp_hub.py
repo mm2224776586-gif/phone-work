@@ -1,4 +1,4 @@
-"""Standardized Model Context Protocol (MCP) Client Hub for Grok Bot Cloud Computer.
+"""Standardized Model Context Protocol (MCP) Client Hub for Phone Bot Cloud Computer.
 
 Connects external MCP Servers over standard `stdio` (Node/npx/Python) or `streamable-http`,
 discovers their tools dynamically, exposes them to the LLM planner as `mcp__<server>__<tool>`,

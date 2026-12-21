@@ -1,4 +1,4 @@
-"""Configuration for the Grok Bot Persistent Cloud Computer backend."""
+"""Configuration for the Phone Bot Persistent Cloud Computer backend."""
 from __future__ import annotations
 
 import os

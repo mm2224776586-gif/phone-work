@@ -2,7 +2,7 @@ import type { MailDraft } from '../types'
 import { unifiedBridge } from './bridge'
 /**
  * Real Cloud Computer Client (REST + SSE after_seq catchup + Live Control WS + Phone Bridge WS).
- * Connects the Grok Bot Liquid Glass UI / Android APK to `cloud-backend/` (local Docker or Ubuntu VPS).
+ * Connects the Phone Bot Liquid Glass UI / Android APK to `cloud-backend/` (local Docker or Ubuntu VPS).
  */
 
 export interface CloudTunnelStatus {

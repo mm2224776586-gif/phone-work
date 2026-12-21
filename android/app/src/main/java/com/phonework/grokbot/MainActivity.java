@@ -35,6 +35,18 @@ public class MainActivity extends BridgeActivity {
         acceptIntent(intent);
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        FocusInbox.INSTANCE.attach(this);
+    }
+
+    @Override
+    public void onPause() {
+        FocusInbox.INSTANCE.detach(this);
+        super.onPause();
+    }
+
     private static final int REQ_POST_NOTIFICATIONS = 1001;
 
     @Override

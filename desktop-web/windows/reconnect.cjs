@@ -6,7 +6,7 @@ const fs=require('node:fs')
   try {
     const origin='https://test.invalid'
     const template=fs.readFileSync(__dirname+'/window.js','utf8').replace('__STATION__',origin)
-    const failure='<strong>Grok Bot 连接时遇到问题</strong><button>重试</button>'
+    const failure='<strong>Phone Bot 连接时遇到问题</strong><button>重试</button>'
     await Promise.all(['recover','draft','pair','mounted','bounded'].map(async mode=>{
       const page=await browser.newPage()
       let boots=0,reads=0

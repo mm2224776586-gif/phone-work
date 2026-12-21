@@ -177,7 +177,7 @@
     0 1px 2px rgba(15, 23, 42, 0.025);
 }
 
-/* Refined Bot Bubble Surface (Apple Messages / Grok Bot crisp neutral ceramic) */
+/* Refined Bot Bubble Surface (Apple Messages / Phone Bot crisp neutral ceramic) */
 .apple-bubble-bot {
   background: linear-gradient(180deg, #F5F5F8 0%, #EFEFF4 100%);
   box-shadow:
@@ -211,10 +211,10 @@
 .scroll-edge-top {
   background: linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 1) 0%,
-    rgba(255, 255, 255, 0.96) 44%,
-    rgba(255, 255, 255, 0.72) 72%,
-    rgba(255, 255, 255, 0) 100%
+    rgba(var(--edge-rgb, 255, 255, 255), 1) 0%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0.96) 44%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0.72) 72%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0) 100%
   );
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -225,19 +225,19 @@
 .scroll-edge-bottom-light {
   background: linear-gradient(
     to top,
-    rgba(255, 255, 255, 0.99) 0%,
-    rgba(255, 255, 255, 0.9) 48%,
-    rgba(255, 255, 255, 0.45) 78%,
-    rgba(255, 255, 255, 0) 100%
+    rgba(var(--edge-rgb, 255, 255, 255), 0.99) 0%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0.9) 48%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0.45) 78%,
+    rgba(var(--edge-rgb, 255, 255, 255), 0) 100%
   );
 }
 
 .scroll-edge-bottom-grouped {
   background: linear-gradient(
     to top,
-    rgba(242, 242, 247, 0.99) 0%,
-    rgba(242, 242, 247, 0.88) 52%,
-    rgba(242, 242, 247, 0) 100%
+    rgba(var(--edge-rgb, 242, 242, 247), 0.99) 0%,
+    rgba(var(--edge-rgb, 242, 242, 247), 0.88) 52%,
+    rgba(var(--edge-rgb, 242, 242, 247), 0) 100%
   );
 }
 
@@ -390,7 +390,7 @@
   }
 }
 
-/* Optional Grok theme */
+/* Default matte theme */
 :root.warm-white {
   /* Grok Minimal Warm White Surfaces (unified with Desktop light mode) */
   color-scheme: light;
@@ -406,6 +406,9 @@
   --apple-green: #00c972;
   --apple-switch-off: #e4e4e7;
 
+  --edge-rgb: 252, 252, 252;
+  --profile-bg: #141414;
+  --profile-shadow: none;
   /* Restrained Matte Floating Layer */
   --glass-bg: rgba(255, 255, 255, 0.94);
   --glass-bg-subtle: rgba(252, 252, 252, 0.92);
@@ -415,50 +418,37 @@
 
 }
 
-.warm-white .liquid-glass {
-  position: relative;
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(20, 20, 20, 0.08);
-  box-shadow: 0 2px 10px rgba(20, 20, 20, 0.045);
+.warm-white :is(.liquid-glass, .liquid-glass-chip, .liquid-glass-composer, .liquid-glass-subtle, .matte-panel) {
+  background: rgba(255, 255, 255, .84);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(14px) saturate(.85);
+  backdrop-filter: blur(14px) saturate(.85);
+  box-shadow: 0 2px 8px rgba(20, 20, 20, .04);
 }
-
-.warm-white .liquid-glass::before,
-.warm-white .liquid-glass-subtle::before,
-.warm-white .liquid-glass-composer::before,
-.warm-white .liquid-glass-chip::before {
+.warm-white :is(.liquid-glass, .liquid-glass-chip, .liquid-glass-composer, .liquid-glass-subtle)::before {
   display: none;
 }
 
-.warm-white .liquid-glass-subtle {
-  position: relative;
-  background: var(--glass-bg-subtle);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(20, 20, 20, 0.07);
-  box-shadow: 0 1px 4px rgba(20, 20, 20, 0.03);
-}
-
-.warm-white .liquid-glass-composer {
-  position: relative;
-  background: #ffffff;
-  border: 1px solid rgba(20, 20, 20, 0.1);
-  box-shadow: 0 4px 16px -4px rgba(20, 20, 20, 0.07);
-}
-
-.warm-white .liquid-glass-chip {
-  position: relative;
-  background: #ffffff;
-  border: 1px solid rgba(20, 20, 20, 0.08);
-  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.025);
-}
-
-/* Content Layer — Crisp Matte Card */
 .warm-white .apple-card {
   background: var(--apple-bg-cell);
-  border: 1px solid rgba(20, 20, 20, 0.075);
-  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.02);
+  border: 1px solid var(--apple-separator);
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.warm-white .compose-action {
+  background: #141414;
+  color: white;
+  box-shadow: none;
+}
+
+.warm-white .apple-input {
+  background: var(--apple-bg-grouped);
+  box-shadow: inset 0 0 0 1px var(--apple-separator);
+}
+.warm-white .apple-input:focus {
+  background: white;
+  box-shadow: inset 0 0 0 1px #888;
 }
 
 /* Refined Bot Bubble Surface (Grok Minimal Flat Neutral) */
@@ -480,6 +470,13 @@
   color: #141414;
 }
 
-.warm-white .home-surface {
-  background: var(--apple-bg) !important;
+.warm-white .bg-\[\#F2F2F7\]:where(:not(.matte-panel)) {
+  background-color: var(--apple-bg-grouped);
+}
+.warm-white .screen-surface {
+  background: var(--apple-bg);
+  color: var(--apple-label);
+}
+.warm-white .bg-\[\#0071EC\].text-white {
+  background-color: #141414;
 }

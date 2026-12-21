@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-click Ubuntu 24.04 Cloud VM deployment for Grok Bot Persistent Cloud Computer
+# One-click Ubuntu 24.04 Cloud VM deployment for Phone Bot Persistent Cloud Computer
 # Sets up Python 3.12 venv, Playwright Chromium, Node 22 + SRT sandbox, Caddy HTTPS, and systemd service.
 set -euo pipefail
 
@@ -80,7 +80,7 @@ chmod 600 "${DATA_DIR}/.env"
 
 cat > /etc/systemd/system/grokbot-cloud.service <<EOF
 [Unit]
-Description=Grok Bot Persistent Cloud Computer
+Description=Phone Bot Persistent Cloud Computer
 After=network-online.target
 Wants=network-online.target
 
@@ -121,4 +121,4 @@ EOF
 fi
 systemctl reload caddy
 
-echo "Grok Bot Cloud Computer is live! Check: systemctl status grokbot-cloud --no-pager"
+echo "Phone Bot Cloud Computer is live! Check: systemctl status grokbot-cloud --no-pager"

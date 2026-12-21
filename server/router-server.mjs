@@ -94,7 +94,7 @@ function routeTask({ text = '', currentBotId = 'bot-guide', hasAttachments = fal
   return {
     route: 'cloud_vm',
     confidence: 0.89,
-    reason: '长耗时、文档处理或持续云端任务，交给 Grok Bot 云端电脑推进',
+    reason: '长耗时、文档处理或持续云端任务，交给 Phone Bot 云端电脑推进',
     targetBotId: inferredBot,
   }
 }

@@ -1,4 +1,4 @@
-"""Verification tests for Grok Bot capability upgrades ported into phone-work-merge."""
+"""Verification tests for Phone Bot capability upgrades ported into phone-work-merge."""
 from __future__ import annotations
 
 import os

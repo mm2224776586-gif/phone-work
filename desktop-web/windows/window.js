@@ -13,7 +13,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     const mounted = () => document.querySelector('[aria-label="查看对话详情"],dialog[open],textarea,[contenteditable="true"]')
     const failed = () => !mounted() && (document.getElementById('z-connection') ||
-      (document.body.innerText.includes('Grok Bot 连接时遇到问题') &&
+      (document.body.innerText.includes('Phone Bot 连接时遇到问题') &&
         [...document.querySelectorAll('button')].some(b=>b.innerText.trim()==='重试')))
     let delay = 2000
     async function recover() {
